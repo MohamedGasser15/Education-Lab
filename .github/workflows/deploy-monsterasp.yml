@@ -300,8 +300,9 @@ jobs:
           $msdeploy = "C:\Program Files\IIS\Microsoft Web Deploy V3\msdeploy.exe"
           $args = @(
             "-verb:sync",
-            "-source:dirPath=$PWD\deploy\publish\api",
-            "-dest:dirPath=site84118,ComputerName=$env:DEPLOY_URL,UserName=$env:DEPLOY_USER,Password=$env:DEPLOY_PASS,AuthType=Basic",
+            "-source:contentPath=$PWD\deploy\publish\api",
+            "-dest:contentPath=site84118,ComputerName=$env:DEPLOY_URL,UserName=$env:DEPLOY_USER,Password=$env:DEPLOY_PASS,AuthType=Basic",
+            "-enableRule:DoNotDeleteRule",
             "-skip:objectName=dirPath,absolutePath=.*\\wwwroot\\(Images|Videos|Resources|cvs|uploads).*",
             "-skip:objectName=dirPath,absolutePath=.*\\App_Data.*",
             "-skip:objectName=filePath,absolutePath=.*\\appsettings.*\.json$",
@@ -366,8 +367,9 @@ jobs:
           $msdeploy = "C:\Program Files\IIS\Microsoft Web Deploy V3\msdeploy.exe"
           $args = @(
             "-verb:sync",
-            "-source:dirPath=$PWD\deploy\publish\mvc",
-            "-dest:dirPath=site81019,ComputerName=$env:DEPLOY_URL,UserName=$env:DEPLOY_USER,Password=$env:DEPLOY_PASS,AuthType=Basic",
+            "-source:contentPath=$PWD\deploy\publish\mvc",
+            "-dest:contentPath=site81019,ComputerName=$env:DEPLOY_URL,UserName=$env:DEPLOY_USER,Password=$env:DEPLOY_PASS,AuthType=Basic",
+            "-enableRule:DoNotDeleteRule",
             "-skip:objectName=dirPath,absolutePath=.*\\App_Data.*",
             "-skip:objectName=dirPath,absolutePath=.*\\wwwroot\\uploads.*",
             "-skip:objectName=filePath,absolutePath=.*\\appsettings.*\.json$"
