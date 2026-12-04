@@ -71,20 +71,40 @@
         </a>
     </div>
 }
+else if (ViewBag.TopInstructorsLoadError == true)
+{
+    <div class="col-span-full py-6 px-6 max-w-2xl mx-auto w-full rounded-2xl border border-amber-200/80 dark:border-amber-500/20 bg-amber-50/60 dark:bg-amber-950/20 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-start">
+        <div class="flex items-center gap-4">
+            <div class="w-12 h-12 bg-amber-100 dark:bg-amber-500/20 rounded-xl flex items-center justify-center shrink-0">
+                <i class="fas fa-exclamation-triangle text-xl text-amber-600 dark:text-amber-400"></i>
+            </div>
+            <div>
+                <h3 class="text-base font-bold text-gray-800 dark:text-white">@Localizer["Instructors"]</h3>
+                <p class="text-gray-600 dark:text-gray-300 text-sm mt-0.5">
+                    @(isArabic ? "تعذر تحميل بيانات المدربين المميزين حاليًا. يرجى المحاولة لاحقًا." : "Unable to load featured instructors right now. Please try again shortly.")
+                </p>
+            </div>
+        </div>
+        <a asp-area="Learner" asp-controller="Instructors" asp-action="Index" class="shrink-0 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs rounded-xl font-bold transition-all">
+            @Localizer["ViewAllInstructors"]
+        </a>
+    </div>
+}
 else
 {
-    <div class="col-span-full py-16 flex flex-col items-center justify-center text-center">
-        <div class="relative mb-6">
-            <div class="w-24 h-24 bg-indigo-100 dark:bg-indigo-500/10 rounded-full flex items-center justify-center">
-                <i class="fas fa-user-tie text-4xl text-indigo-500 opacity-50"></i>
+    <div class="col-span-full py-8 px-6 max-w-2xl mx-auto w-full rounded-2xl border border-gray-200/80 dark:border-white/10 bg-gray-50/70 dark:bg-white/5 flex flex-col sm:flex-row items-center justify-between gap-5 text-center sm:text-start">
+        <div class="flex items-center gap-4">
+            <div class="w-14 h-14 bg-indigo-100 dark:bg-indigo-500/15 rounded-2xl flex items-center justify-center shrink-0">
+                <i class="fas fa-user-tie text-2xl text-indigo-600 dark:text-indigo-400"></i>
             </div>
-            <i class="fas fa-search text-sm text-indigo-400 absolute bottom-0 right-0 animate-bounce"></i>
+            <div>
+                <h3 class="text-lg font-bold text-gray-800 dark:text-white">@Localizer["WeAttractTheBest"]</h3>
+                <p class="text-gray-600 dark:text-gray-300 text-sm mt-1">
+                    @Localizer["TopInstructorsComingSoon"]
+                </p>
+            </div>
         </div>
-        <h3 class="text-2xl font-bold text-gray-800 dark:text-white">@Localizer["WeAttractTheBest"]</h3>
-        <p class="text-gray-500 dark:text-gray-400 max-w-md mx-auto mt-2">
-            @Localizer["TopInstructorsComingSoon"]
-        </p>
-        <a asp-area="Learner" asp-controller="InstructorApplication" asp-action="Apply" class="mt-8 px-8 py-3 bg-indigo-600 text-white rounded-2xl font-bold hover:bg-indigo-500 transition-all shadow-lg shadow-indigo-500/20 active:scale-95">
+        <a asp-area="Learner" asp-controller="InstructorApplication" asp-action="Apply" class="shrink-0 px-5 py-2.5 bg-indigo-600 text-white text-sm rounded-xl font-bold hover:bg-indigo-500 transition-all shadow-md shadow-indigo-500/20 active:scale-95">
             @Localizer["AreYouInstructorJoinUs"]
         </a>
     </div>

@@ -449,7 +449,7 @@
     }
     else
     {
-        var userEnrollments = ViewBag.UserEnrollments as List<EduLab_MVC.Models.DTOs.Enrollment.EnrollmentDto>;
+        var userEnrollments = ViewBag.UserEnrollments as List<EduLab_Contracts.DTOs.Enrollment.EnrollmentDto>;
         var hasEnrollments = userEnrollments != null && userEnrollments.Any();
 
         @if (hasEnrollments)
@@ -936,44 +936,44 @@ else if (isLoggedIn && role == SD.Student)
         </div>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
             <!-- Roadmap 1 -->
-            <div class="group p-8 rounded-3xl bg-gray-50 dark:bg-white/5 border border-transparent hover:border-blue-500/30 hover:bg-white dark:hover:bg-gray-800 shadow-sm hover:shadow-xl transition-all">
+            <div class="group p-8 rounded-3xl bg-gray-50 dark:bg-white/5 border border-gray-200/70 dark:border-white/10 hover:border-blue-500/40 dark:hover:border-blue-400/50 hover:bg-white dark:hover:bg-gray-800 shadow-sm hover:shadow-xl transition-all">
                 <div class="flex justify-between items-start mb-6">
-                    <div class="w-14 h-14 bg-blue-100 dark:bg-blue-500/20 rounded-2xl flex items-center justify-center text-blue-600">
+                    <div class="w-14 h-14 bg-blue-100 dark:bg-blue-500/20 rounded-2xl flex items-center justify-center text-blue-600 dark:text-blue-400">
                         <i class="fas fa-layer-group text-2xl"></i>
                     </div>
-                    <span class="text-xs font-bold bg-gray-200 dark:bg-white/10 px-3 py-1 rounded-full">@Localizer["8Courses"]</span>
+                    <span class="text-xs font-bold bg-blue-50 text-blue-800 dark:bg-blue-500/20 dark:text-blue-200 border border-blue-200/70 dark:border-blue-400/30 px-3 py-1 rounded-full">@Localizer["8Courses"]</span>
                 </div>
                 <h3 class="text-xl font-bold text-gray-900 dark:text-white mb-2">@Localizer["FullWebDevelopment"]</h3>
-                <p class="text-gray-600 dark:text-gray-400 text-sm mb-6">@Localizer["FromHTMLToDotNetAndReact"]</p>
-                <a asp-action="Roadmap" asp-route-id="web" class="inline-flex items-center gap-2 text-blue-600 dark:text-blue-400 font-medium group-hover:gap-3 transition-all">
+                <p class="text-gray-600 dark:text-gray-300 text-sm mb-6">@Localizer["FromHTMLToDotNetAndReact"]</p>
+                <a asp-action="Roadmap" asp-route-id="web" class="inline-flex items-center gap-2 text-blue-600 dark:text-blue-400 font-medium group-hover:gap-3 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-md">
                     @Localizer["StartPath"] <i class="fas fa-arrow-@(isArabic ? "left" : "right") text-xs"></i>
                 </a>
             </div>
             <!-- Roadmap 2 -->
-            <div class="group p-8 rounded-3xl bg-gray-50 dark:bg-white/5 border border-transparent hover:border-purple-500/30 hover:bg-white dark:hover:bg-gray-800 shadow-sm hover:shadow-xl transition-all">
+            <div class="group p-8 rounded-3xl bg-gray-50 dark:bg-white/5 border border-gray-200/70 dark:border-white/10 hover:border-purple-500/40 dark:hover:border-purple-400/50 hover:bg-white dark:hover:bg-gray-800 shadow-sm hover:shadow-xl transition-all">
                 <div class="flex justify-between items-start mb-6">
-                    <div class="w-14 h-14 bg-purple-100 dark:bg-purple-500/20 rounded-2xl flex items-center justify-center text-purple-600">
+                    <div class="w-14 h-14 bg-purple-100 dark:bg-purple-500/20 rounded-2xl flex items-center justify-center text-purple-600 dark:text-purple-400">
                         <i class="fas fa-mobile-alt text-2xl"></i>
                     </div>
-                    <span class="text-xs font-bold bg-gray-200 dark:bg-white/10 px-3 py-1 rounded-full">@Localizer["6Courses"]</span>
+                    <span class="text-xs font-bold bg-purple-50 text-purple-800 dark:bg-purple-500/20 dark:text-purple-200 border border-purple-200/70 dark:border-purple-400/30 px-3 py-1 rounded-full">@Localizer["6Courses"]</span>
                 </div>
                 <h3 class="text-xl font-bold text-gray-900 dark:text-white mb-2">@Localizer["MobileAppsFlutter"]</h3>
-                <p class="text-gray-600 dark:text-gray-400 text-sm mb-6">@Localizer["LearnDartAndFlutter"]</p>
-                <a asp-action="Roadmap" asp-route-id="mobile" class="inline-flex items-center gap-2 text-purple-600 dark:text-purple-400 font-medium group-hover:gap-3 transition-all">
+                <p class="text-gray-600 dark:text-gray-300 text-sm mb-6">@Localizer["LearnDartAndFlutter"]</p>
+                <a asp-action="Roadmap" asp-route-id="mobile" class="inline-flex items-center gap-2 text-purple-600 dark:text-purple-400 font-medium group-hover:gap-3 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 rounded-md">
                     @Localizer["StartPath"] <i class="fas fa-arrow-@(isArabic ? "left" : "right") text-xs"></i>
                 </a>
             </div>
             <!-- Roadmap 3 -->
-            <div class="group p-8 rounded-3xl bg-gray-50 dark:bg-white/5 border border-transparent hover:border-cyan-500/30 hover:bg-white dark:hover:bg-gray-800 shadow-sm hover:shadow-xl transition-all">
+            <div class="group p-8 rounded-3xl bg-gray-50 dark:bg-white/5 border border-gray-200/70 dark:border-white/10 hover:border-cyan-500/40 dark:hover:border-cyan-400/50 hover:bg-white dark:hover:bg-gray-800 shadow-sm hover:shadow-xl transition-all">
                 <div class="flex justify-between items-start mb-6">
-                    <div class="w-14 h-14 bg-cyan-100 dark:bg-cyan-500/20 rounded-2xl flex items-center justify-center text-cyan-600">
+                    <div class="w-14 h-14 bg-cyan-100 dark:bg-cyan-500/20 rounded-2xl flex items-center justify-center text-cyan-600 dark:text-cyan-400">
                         <i class="fas fa-paint-brush text-2xl"></i>
                     </div>
-                    <span class="text-xs font-bold bg-gray-200 dark:bg-white/10 px-3 py-1 rounded-full">@Localizer["5Courses"]</span>
+                    <span class="text-xs font-bold bg-cyan-50 text-cyan-800 dark:bg-cyan-500/20 dark:text-cyan-200 border border-cyan-200/70 dark:border-cyan-400/30 px-3 py-1 rounded-full">@Localizer["5Courses"]</span>
                 </div>
                 <h3 class="text-xl font-bold text-gray-900 dark:text-white mb-2">@Localizer["UIUXDesign"]</h3>
-                <p class="text-gray-600 dark:text-gray-400 text-sm mb-6">@Localizer["MasterFigmaTools"]</p>
-                <a asp-action="Roadmap" asp-route-id="ux" class="inline-flex items-center gap-2 text-cyan-600 dark:text-cyan-400 font-medium group-hover:gap-3 transition-all">
+                <p class="text-gray-600 dark:text-gray-300 text-sm mb-6">@Localizer["MasterFigmaTools"]</p>
+                <a asp-action="Roadmap" asp-route-id="ux" class="inline-flex items-center gap-2 text-cyan-600 dark:text-cyan-400 font-medium group-hover:gap-3 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 rounded-md">
                     @Localizer["StartPath"] <i class="fas fa-arrow-@(isArabic ? "left" : "right") text-xs"></i>
                 </a>
             </div>
@@ -1037,7 +1037,7 @@ else if (isLoggedIn && role == SD.Student)
             let html = '';
             for (let i = 0; i < 4; i++) {
                 logos.forEach(logo => {
-                    html += `<img src="${logo.src}" alt="${logo.alt}" class="h-8 md:h-10 opacity-80 hover:opacity-100 transition-opacity">`;
+                    html += `<span class="inline-flex items-center justify-center px-3.5 py-2 rounded-xl transition-all dark:bg-white/95 dark:shadow-sm"><img src="${logo.src}" alt="${logo.alt}" class="h-8 md:h-10 opacity-85 hover:opacity-100 transition-opacity"></span>`;
                 });
             }
             container.innerHTML = html;

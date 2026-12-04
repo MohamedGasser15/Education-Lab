@@ -441,3 +441,24 @@ p {
     outline: 2px solid #2563eb;
     outline-offset: 2px;
 }
+
+/* Dark Mode Support for Error Pages */
+html.dark body {
+    background-color: #0f172a;
+    color: #e2e8f0;
+}
+html.dark .error-card {
+    background-color: #1e293b;
+    color: #f1f5f9;
+    border: 1px solid #334155;
+}
+html.dark h1,
+html.dark h2,
+html.dark .error-title {
+    color: #f8fafc;
+}
+html.dark .error-message,
+html.dark .error-description,
+html.dark p {
+    color: #cbd5e1;
+}

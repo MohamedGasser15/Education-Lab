@@ -30,6 +30,7 @@
 @inject IUserService _userService
 @inject IConfiguration Configuration
 @inject ISiteSettingsService _siteSettings
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
 @{
     var user = await _userService.GetCurrentUserAsync();
     var fullName = user?.FullName;
@@ -77,10 +78,47 @@
     };
 }
 <!DOCTYPE html>
-<html lang="@currentCulture" dir="@(isArabic ? "rtl" : "ltr")" class="scroll-smooth">
+<html lang="@currentCulture" dir="@(isArabic ? "rtl" : "ltr")" class="scroll-smooth" data-default-theme="@defaultTheme">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <style>
+        html.theme-initializing *, html.theme-initializing *::before, html.theme-initializing *::after { transition: none !important; }
+        html:not(.dark) { background-color: #f8fafc; color-scheme: light; }
+        html.dark { background-color: #0f172a; color-scheme: dark; }
+    </style>
+    <script src="~/js/theme-init.js" asp-append-version="true"></script>
+    <meta name="csrf-token" content="@Antiforgery.GetAndStoreTokens(Context).RequestToken" />
+    <script>
+        (function () {
+            const getToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            const origFetch = window.fetch;
+            window.fetch = function (input, init) {
+                init = init || {};
+                const method = (init.method || 'GET').toUpperCase();
+                const urlStr = typeof input === 'string' ? input : (input && input.url) || '';
+                const isSameOrigin = !urlStr.startsWith('http') || urlStr.startsWith(window.location.origin);
+                if (isSameOrigin && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+                    const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
+                    if (!headers.has('RequestVerificationToken')) {
+                        headers.set('RequestVerificationToken', getToken());
+                    }
+                    init.headers = headers;
+                }
+                return origFetch.call(this, input, init);
+            };
+            document.addEventListener('DOMContentLoaded', function () {
+                if (window.jQuery && window.jQuery.ajaxPrefilter) {
+                    window.jQuery.ajaxPrefilter(function (options, originalOptions, jqXHR) {
+                        const method = (options.type || 'GET').toUpperCase();
+                        if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+                            jqXHR.setRequestHeader('RequestVerificationToken', getToken());
+                        }
+                    });
+                }
+            });
+        })();
+    </script>
     <title>@ViewData["Title"] - @siteName Instructor</title>
     
     <!-- Tailwind CSS -->
@@ -706,7 +744,7 @@
 
     <!-- Main Content -->
     <main id="main-content" class="min-h-screen">
-        <div class="p-4 lg:p-8 max-w-7xl mx-auto">
+        <div class="p-4 lg:p-6 xl:p-8 max-w-[1600px] mx-auto">
             
             <!-- Breadcrumb Premium -->
             <nav class="breadcrumb-premium mb-8 flex items-center justify-between">
@@ -748,7 +786,7 @@
     <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <script src="~/js/Admin/site.js"></script>
+    <script src="~/js/Admin/site.js" asp-append-version="true"></script>
 
     <script>
         // Sidebar Toggle
@@ -771,53 +809,14 @@
             setTimeout(() => loader.style.display = 'none', 500);
         });
 
-        // Theme Toggle
+        // Theme Toggle (delegated to unified EduLabTheme)
         const themeToggleBtn = document.getElementById('theme-toggle');
-        const themeToggleDarkIcon = document.getElementById('theme-toggle-dark-icon');
-        const themeToggleLightIcon = document.getElementById('theme-toggle-light-icon');
-
-        var savedThemeIns = localStorage.getItem('color-theme');
-        var siteDefaultThemeIns = '@defaultTheme';
-        var themeIns;
-        if (savedThemeIns) {
-            themeIns = savedThemeIns;
-        } else if (siteDefaultThemeIns === 'dark') {
-            themeIns = 'dark';
-        } else if (siteDefaultThemeIns === 'light') {
-            themeIns = 'light';
-        } else {
-            themeIns = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        if (window.EduLabTheme) {
+            window.EduLabTheme.syncIcons();
+            themeToggleBtn?.addEventListener('click', function () {
+                window.EduLabTheme.toggle();
+            });
         }
-        if (themeIns === 'dark') {
-            document.documentElement.classList.add('dark');
-            themeToggleLightIcon.classList.remove('hidden');
-        } else {
-            document.documentElement.classList.remove('dark');
-            themeToggleDarkIcon.classList.remove('hidden');
-        }
-
-        themeToggleBtn.addEventListener('click', function() {
-            themeToggleDarkIcon.classList.toggle('hidden');
-            themeToggleLightIcon.classList.toggle('hidden');
-
-            if (localStorage.getItem('color-theme')) {
-                if (localStorage.getItem('color-theme') === 'light') {
-                    document.documentElement.classList.add('dark');
-                    localStorage.setItem('color-theme', 'dark');
-                } else {
-                    document.documentElement.classList.remove('dark');
-                    localStorage.setItem('color-theme', 'light');
-                }
-            } else {
-                if (document.documentElement.classList.contains('dark')) {
-                    document.documentElement.classList.remove('dark');
-                    localStorage.setItem('color-theme', 'light');
-                } else {
-                    document.documentElement.classList.add('dark');
-                    localStorage.setItem('color-theme', 'dark');
-                }
-            }
-        });
 
         // Toaster / Alert System
         document.addEventListener('DOMContentLoaded', function() {
