@@ -1,4 +1,4 @@
-using EduLab_MVC.Models.DTOs.Category;
+using EduLab_Contracts.DTOs.Category;
 using EduLab_MVC.Services;
 using EduLab_MVC.Services.ServiceInterfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -166,7 +166,7 @@ namespace EduLab_MVC.Areas.Admin.Controllers
                     TempData["Error"] = _localizer["CategoryUpdateFailed"].Value;
                 }
             }
-            catch (InvalidOperationException ex)
+            catch (InvalidOperationException)
             {
                 TempData["Error"] = _localizer["CategoryUpdateFailed"].Value;
             }
@@ -208,7 +208,7 @@ namespace EduLab_MVC.Areas.Admin.Controllers
                 await _categoryService.DeleteCategoryAsync(id, cancellationToken);
                 TempData["Success"] = _localizer["CategoryDeleted"].Value;
             }
-            catch (InvalidOperationException ex)
+            catch (InvalidOperationException)
             {
                 TempData["Error"] = _localizer["CategoryUpdateFailed"].Value;
             }

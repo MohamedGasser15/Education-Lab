@@ -15,13 +15,16 @@ namespace EduLab_MVC.Areas.Learner.Controllers
     public class SupportController : Controller
     {
         private readonly ISupportService _supportService;
+        private readonly IAuthorizedHttpClientService _httpClientService;
         private readonly ILogger<SupportController> _logger;
 
         public SupportController(
             ISupportService supportService,
+            IAuthorizedHttpClientService httpClientService,
             ILogger<SupportController> logger)
         {
             _supportService = supportService;
+            _httpClientService = httpClientService;
             _logger = logger;
         }
 
@@ -85,6 +88,26 @@ namespace EduLab_MVC.Areas.Learner.Controllers
         {
             var count = await _supportService.GetUserUnreadCountAsync();
             return Json(count);
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> GetSignalRToken()
+        {
+            try
+            {
+                var client = _httpClientService.CreateClient();
+                var response = await client.PostAsync("Auth/signalr-ticket", null);
+                if (!response.IsSuccessStatusCode)
+                    return Unauthorized();
+
+                var json = await response.Content.ReadAsStringAsync();
+                return Content(json, "application/json");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error obtaining SignalR ticket");
+                return StatusCode(500);
+            }
         }
     }
 }

@@ -328,10 +328,15 @@ namespace EduLab_MVC.Areas.Learner.Controllers
                 {
                     _logger.LogInformation("Successfully retrieved two-factor setup in {OperationName}", operationName);
 
+                    using var qrGenerator = new QRCoder.QRCodeGenerator();
+                    using var qrCodeData = qrGenerator.CreateQrCode(setup.QrCodeUrl, QRCoder.QRCodeGenerator.ECCLevel.Q);
+                    var qrCode = new QRCoder.PngByteQRCode(qrCodeData);
+                    var qrBytes = qrCode.GetGraphic(6);
+                    var localQrDataUri = $"data:image/png;base64,{Convert.ToBase64String(qrBytes)}";
+
                     return Json(new
                     {
-                        qrCodeUrl = "https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=" +
-                                   Uri.EscapeDataString(setup.QrCodeUrl),
+                        qrCodeUrl = localQrDataUri,
                         secret = setup.Secret,
                         recoveryCodes = setup.RecoveryCodes
                     });

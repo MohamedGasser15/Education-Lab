@@ -1,5 +1,5 @@
 using EduLab_MVC.Models.DTOs.Notifications;
-using EduLab_MVC.Models.DTOs.Student;
+using EduLab_Contracts.DTOs.Student;
 using EduLab_MVC.Resources;
 using EduLab_MVC.Services.ServiceInterfaces;
 using Microsoft.Extensions.Localization;

@@ -1,4 +1,4 @@
-using EduLab_MVC.Common;
+﻿using EduLab_MVC.Common;
 using EduLab_MVC.Resources;
 using Microsoft.Extensions.Localization;
 using EduLab_MVC.Models.DTOs.Auth;
@@ -94,11 +94,11 @@ namespace EduLab_MVC.Areas.Learner.Controllers
         /// <returns>Redirect to home page on success, or login view with errors on failure.</returns>
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Login(LoginRequestDTO model, string returnUrl = null)
+        public async Task<IActionResult> Login(LoginRequestDTO model, string? returnUrl = null, bool rememberMe = true)
         {
             try
             {
-                _logger.LogInformation("Login attempt for email: {Email}", model?.Email);
+                _logger.LogInformation("Login attempt");
 
                 if (!ModelState.IsValid)
                 {
@@ -110,7 +110,7 @@ namespace EduLab_MVC.Areas.Learner.Controllers
 
                 if (!string.IsNullOrWhiteSpace(response?.Token) && response.User != null)
                 {
-                    _logger.LogInformation("Login successful for email: {Email}", model.Email);
+                    _logger.LogInformation("Login successful");
 
                     // Extract claims from JWT token
                     var handler = new JwtSecurityTokenHandler();
@@ -124,7 +124,8 @@ namespace EduLab_MVC.Areas.Learner.Controllers
                     _authService.SaveTokensToCookies(
                         response.Token,
                         response.RefreshToken,
-                        response.RefreshTokenExpiry
+                        response.RefreshTokenExpiry,
+                        rememberMe
                     );
 
                     // Sync language preference from user profile
@@ -138,7 +139,7 @@ namespace EduLab_MVC.Areas.Learner.Controllers
                     }
 
                     // Set user information cookies
-                    SetUserInfoCookies(fullNameClaim, roleClaim, profileImage);
+                    SetUserInfoCookies(fullNameClaim, roleClaim, profileImage, rememberMe);
 
                     // Store user information in session
                     SetUserSession(response.Token, fullNameClaim, roleClaim, profileImage);
@@ -157,13 +158,13 @@ namespace EduLab_MVC.Areas.Learner.Controllers
                     return RedirectByRole(roleClaim);
                 }
 
-                _logger.LogWarning("Login failed for email: {Email}", model.Email);
+                _logger.LogWarning("Login failed");
                 TempData["ErrorMessage"] = response?.ErrorMessage ?? _localizer["InvalidCredentials"].Value;
                 return View(model);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Unexpected error during login for email: {Email}", model?.Email);
+                _logger.LogError(ex, "Unexpected error during login");
                 TempData["ErrorMessage"] = _localizer["ErrorDuringLogin"].Value;
                 return View(model);
             }
@@ -192,7 +193,7 @@ namespace EduLab_MVC.Areas.Learner.Controllers
         {
             try
             {
-                _logger.LogInformation("Send reset code request for email: {Email}", dto?.Email);
+                _logger.LogInformation("Send reset code request");
 
                 if (!ModelState.IsValid)
                 {
@@ -205,19 +206,19 @@ namespace EduLab_MVC.Areas.Learner.Controllers
 
                 if (response.IsSuccess)
                 {
-                    _logger.LogInformation("Reset code sent successfully to email: {Email}", dto.Email);
+                    _logger.LogInformation("Reset code sent successfully");
                     return Json(new { isSuccess = true, message = _localizer["VerificationCodeSent"].Value });
                 }
                 else
                 {
                     var errors = response.ErrorMessages ?? new List<string>();
-                    _logger.LogWarning("Failed to send reset code to email: {Email}: {Errors}", dto.Email, string.Join(", ", errors));
+                    _logger.LogWarning("Failed to send reset code: {Errors}", string.Join(", ", errors));
                     return Json(new { isSuccess = false, errorMessages = errors });
                 }
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Unexpected error sending reset code to email: {Email}", dto?.Email);
+                _logger.LogError(ex, "Unexpected error sending reset code");
                 return Json(new { isSuccess = false, errorMessages = new List<string> { _localizer["ErrorSendingVerificationCode"].Value } });
             }
         }
@@ -229,7 +230,7 @@ namespace EduLab_MVC.Areas.Learner.Controllers
         {
             try
             {
-                _logger.LogInformation("Verify reset code for email: {Email}", dto?.Email);
+                _logger.LogInformation("Verify reset code");
 
                 if (!ModelState.IsValid)
                 {
@@ -242,19 +243,19 @@ namespace EduLab_MVC.Areas.Learner.Controllers
 
                 if (response.IsSuccess)
                 {
-                    _logger.LogInformation("Reset code verified successfully for email: {Email}", dto.Email);
+                    _logger.LogInformation("Reset code verified successfully");
                     return Json(new { isSuccess = true, message = _localizer["CodeVerified"].Value });
                 }
                 else
                 {
                     var errors = response.ErrorMessages ?? new List<string>();
-                    _logger.LogWarning("Reset code verification failed for email: {Email}: {Errors}", dto.Email, string.Join(", ", errors));
+                    _logger.LogWarning("Reset code verification failed: {Errors}", string.Join(", ", errors));
                     return Json(new { isSuccess = false, errorMessages = errors });
                 }
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Unexpected error verifying reset code for email: {Email}", dto?.Email);
+                _logger.LogError(ex, "Unexpected error verifying reset code");
                 return Json(new { isSuccess = false, errorMessages = new List<string> { _localizer["ErrorVerifyingCode"].Value } });
             }
         }
@@ -266,7 +267,7 @@ namespace EduLab_MVC.Areas.Learner.Controllers
         {
             try
             {
-                _logger.LogInformation("Reset password for email: {Email}", dto?.Email);
+                _logger.LogInformation("Reset password");
 
                 if (!ModelState.IsValid)
                 {
@@ -279,19 +280,19 @@ namespace EduLab_MVC.Areas.Learner.Controllers
 
                 if (response.IsSuccess)
                 {
-                    _logger.LogInformation("Password reset successful for email: {Email}", dto.Email);
+                    _logger.LogInformation("Password reset successful");
                     return Json(new { isSuccess = true, message = _localizer["PasswordChangedSuccessfully"].Value });
                 }
                 else
                 {
                     var errors = response.ErrorMessages ?? new List<string>();
-                    _logger.LogWarning("Password reset failed for email: {Email}: {Errors}", dto.Email, string.Join(", ", errors));
+                    _logger.LogWarning("Password reset failed: {Errors}", string.Join(", ", errors));
                     return Json(new { isSuccess = false, errorMessages = errors });
                 }
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Unexpected error resetting password for email: {Email}", dto?.Email);
+                _logger.LogError(ex, "Unexpected error resetting password");
                 return Json(new { isSuccess = false, errorMessages = new List<string> { _localizer["ErrorResettingPassword"].Value } });
             }
         }
@@ -347,7 +348,7 @@ namespace EduLab_MVC.Areas.Learner.Controllers
         {
             try
             {
-                _logger.LogInformation("Registration attempt for email: {Email}", model?.Email);
+                _logger.LogInformation("Registration attempt");
 
                 if (!ModelState.IsValid)
                 {
@@ -360,20 +361,20 @@ namespace EduLab_MVC.Areas.Learner.Controllers
 
                 if (response.IsSuccess)
                 {
-                    _logger.LogInformation("Registration successful for email: {Email}", model.Email);
+                    _logger.LogInformation("Registration successful");
                     TempData["SuccessMessage"] = _localizer["AccountCreatedPleaseLogin"].Value;
                     return Json(new { isSuccess = true });
                 }
                 else
                 {
                     var errors = response.ErrorMessages ?? new List<string>();
-                    _logger.LogWarning("Registration failed for email: {Email}: {Errors}", model.Email, string.Join(", ", errors));
+                    _logger.LogWarning("Registration failed: {Errors}", string.Join(", ", errors));
                     return Json(new { isSuccess = false, errorMessages = errors });
                 }
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Unexpected error during registration for email: {Email}", model?.Email);
+                _logger.LogError(ex, "Unexpected error during registration");
                 return Json(new
                 {
                     isSuccess = false,
@@ -397,7 +398,7 @@ namespace EduLab_MVC.Areas.Learner.Controllers
         {
             try
             {
-                _logger.LogInformation("Email verification attempt for email: {Email}", dto?.Email);
+                _logger.LogInformation("Email verification attempt");
 
                 if (!ModelState.IsValid)
                 {
@@ -409,19 +410,19 @@ namespace EduLab_MVC.Areas.Learner.Controllers
 
                 if (response.IsSuccess)
                 {
-                    _logger.LogInformation("Email verification successful for email: {Email}", dto.Email);
+                    _logger.LogInformation("Email verification successful");
                     return Ok(new { message = _localizer["EmailConfirmed"].Value });
                 }
                 else
                 {
                     var errorMessage = response.ErrorMessages?.FirstOrDefault() ?? _localizer["InvalidCode"].Value;
-                    _logger.LogWarning("Email verification failed for email: {Email}: {Error}", dto.Email, errorMessage);
+                    _logger.LogWarning("Email verification failed: {Error}", errorMessage);
                     return BadRequest(new { message = errorMessage });
                 }
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Unexpected error during email verification for email: {Email}", dto?.Email);
+                _logger.LogError(ex, "Unexpected error during email verification");
                 return BadRequest(new { message = _localizer["ErrorVerifyingEmail"].Value });
             }
         }
@@ -437,14 +438,14 @@ namespace EduLab_MVC.Areas.Learner.Controllers
         {
             try
             {
-                _logger.LogInformation("Send verification code request for email: {Email}", dto?.Email);
+                _logger.LogInformation("Send verification code request");
 
                 var response = await _authService.SendVerificationCode(dto);
                 return Json(response);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Unexpected error sending verification code to email: {Email}", dto?.Email);
+                _logger.LogError(ex, "Unexpected error sending verification code");
                 return BadRequest(new { message = _localizer["ErrorSendingCode"].Value });
             }
         }
@@ -460,11 +461,48 @@ namespace EduLab_MVC.Areas.Learner.Controllers
         /// <param name="isNewUser">Indicates whether the user is new.</param>
         /// <returns>Redirect to confirmation page for new users, or home page for existing users.</returns>
         [HttpGet]
-        public async Task<IActionResult> ExternalLoginCallbackFromApi(string email, bool isNewUser, string token = null, bool popup = false)
+        public async Task<IActionResult> ExternalLoginCallbackFromApi(string email, bool isNewUser, string? code = null, string? tx = null, string? token = null, bool popup = false, string? error = null, string? attempt = null)
         {
+            var correlationId = HttpContext.TraceIdentifier;
+            var safeAttemptId = SanitizeAttemptId(attempt);
+            var targetOrigin = $"{Request.Scheme}://{Request.Host}";
+
+            IActionResult BuildPopupOrLoginFailure(bool isCancelled, string? message = null)
+            {
+                if (popup)
+                {
+                    return View("ExternalLoginPopupResult", new ExternalLoginPopupResultViewModel
+                    {
+                        Status = isCancelled ? "cancelled" : "error",
+                        Message = isCancelled
+                            ? _localizer["Cancelled"].Value
+                            : (string.IsNullOrWhiteSpace(message) ? _localizer["ErrorProcessingLogin"].Value : message),
+                        AttemptId = safeAttemptId,
+                        TargetOrigin = targetOrigin
+                    });
+                }
+
+                if (!isCancelled)
+                {
+                    TempData["ErrorMessage"] = string.IsNullOrWhiteSpace(message)
+                        ? _localizer["ErrorProcessingLogin"].Value
+                        : message;
+                }
+                return RedirectToAction("Login");
+            }
+
             try
             {
-                _logger.LogInformation("External login callback received for email: {Email}, IsNewUser: {IsNewUser}", email, isNewUser);
+                _logger.LogInformation(
+                    "External login callback received. CorrelationId: {CorrelationId}, IsNewUser: {IsNewUser}, HasCode: {HasCode}, HasTx: {HasTx}, Popup: {Popup}, HasError: {HasError}",
+                    correlationId, isNewUser, !string.IsNullOrWhiteSpace(code), !string.IsNullOrWhiteSpace(tx), popup, !string.IsNullOrEmpty(error));
+
+                if (!string.IsNullOrEmpty(error))
+                {
+                    var isCancelled = string.Equals(error, "external_login_cancelled", StringComparison.OrdinalIgnoreCase);
+                    _logger.LogWarning("External login callback returned provider error. CorrelationId: {CorrelationId}, IsCancelled: {IsCancelled}", correlationId, isCancelled);
+                    return BuildPopupOrLoginFailure(isCancelled);
+                }
 
                 if (isNewUser)
                 {
@@ -472,26 +510,66 @@ namespace EduLab_MVC.Areas.Learner.Controllers
                     {
                         Email = email
                     };
-                    _logger.LogInformation("Redirecting new external user to confirmation page");
+                    _logger.LogInformation("Redirecting new external user to confirmation page. CorrelationId: {CorrelationId}", correlationId);
                     return View("ExternalLoginConfirmation", model);
+                }
+
+                string? refreshToken = "";
+                DateTime refreshExpiry = DateTime.UtcNow.AddDays(7);
+
+                if (!string.IsNullOrWhiteSpace(code))
+                {
+                    var httpFactory = HttpContext.RequestServices.GetRequiredService<IHttpClientFactory>();
+                    var apiClient = httpFactory.CreateClient("EduLabAPI");
+                    var exchangeResp = await apiClient.PostAsJsonAsync("Auth/exchange-external-code", new { Code = code, TransactionId = tx });
+                    _logger.LogInformation(
+                        "External login code exchange completed. CorrelationId: {CorrelationId}, StatusCode: {StatusCode}",
+                        correlationId, (int)exchangeResp.StatusCode);
+
+                    if (exchangeResp.IsSuccessStatusCode)
+                    {
+                        var raw = await exchangeResp.Content.ReadAsStringAsync();
+                        using var doc = System.Text.Json.JsonDocument.Parse(raw);
+                        if (doc.RootElement.TryGetProperty("data", out var dataEl) || doc.RootElement.TryGetProperty("Data", out dataEl))
+                        {
+                            if (dataEl.ValueKind == System.Text.Json.JsonValueKind.Object)
+                            {
+                                token = dataEl.TryGetProperty("token", out var tEl) || dataEl.TryGetProperty("Token", out tEl)
+                                    ? tEl.GetString()
+                                    : null;
+                                refreshToken = dataEl.TryGetProperty("refreshToken", out var rtEl) || dataEl.TryGetProperty("RefreshToken", out rtEl)
+                                    ? (rtEl.GetString() ?? "")
+                                    : "";
+                                if ((dataEl.TryGetProperty("refreshTokenExpiry", out var expEl) || dataEl.TryGetProperty("RefreshTokenExpiry", out expEl))
+                                    && expEl.TryGetDateTime(out var parsedExp))
+                                {
+                                    refreshExpiry = parsedExp;
+                                }
+                            }
+                        }
+                    }
                 }
 
                 if (string.IsNullOrEmpty(token))
                 {
-                    _logger.LogWarning("External login callback missing token for existing user: {Email}", email);
-                    TempData["ErrorMessage"] = _localizer["ErrorProcessingLogin"].Value;
-                    return RedirectToAction("Login");
+                    _logger.LogWarning("External login callback missing token after code exchange. CorrelationId: {CorrelationId}", correlationId);
+                    return BuildPopupOrLoginFailure(isCancelled: false);
                 }
 
-                var handler = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler();
-                var jwtToken = handler.ReadJwtToken(token);
+                var config = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
+                var validatedPrincipal = EduLab_MVC.Common.JwtTokenValidator.ValidateToken(token, config, _logger);
+                if (validatedPrincipal == null)
+                {
+                    _logger.LogWarning("External login callback rejected invalid or forged JWT. CorrelationId: {CorrelationId}", correlationId);
+                    return BuildPopupOrLoginFailure(isCancelled: false);
+                }
 
-                var roleClaim = jwtToken.Claims.FirstOrDefault(c => c.Type == "role" || c.Type == ClaimTypes.Role)?.Value ?? "Student";
-                var fullNameClaim = jwtToken.Claims.FirstOrDefault(c => c.Type == "UserFullName" || c.Type == "FullName" || c.Type == ClaimTypes.Name)?.Value ?? email;
-                var profileImage = jwtToken.Claims.FirstOrDefault(c => c.Type == "ProfileImageUrl" || c.Type == "ProfileImage")?.Value ?? "/assets/images/users/default.png";
+                var roleClaim = validatedPrincipal.Claims.FirstOrDefault(c => c.Type == "role" || c.Type == ClaimTypes.Role)?.Value ?? "Student";
+                var fullNameClaim = validatedPrincipal.Claims.FirstOrDefault(c => c.Type == "UserFullName" || c.Type == "FullName" || c.Type == ClaimTypes.Name)?.Value ?? email;
+                var profileImage = validatedPrincipal.Claims.FirstOrDefault(c => c.Type == "ProfileImageUrl" || c.Type == "ProfileImage")?.Value ?? "/assets/images/users/default.png";
 
                 // Save tokens to cookies for AuthorizedHttpClientService
-                _authService.SaveTokensToCookies(token, "", DateTime.UtcNow.AddDays(7));
+                _authService.SaveTokensToCookies(token, refreshToken ?? "", refreshExpiry);
 
                 SetUserInfoCookies(fullNameClaim, roleClaim, profileImage);
                 SetUserSession(token, fullNameClaim, roleClaim, profileImage);
@@ -500,23 +578,42 @@ namespace EduLab_MVC.Areas.Learner.Controllers
                 await MigrateGuestCartAndCleanupAsync(token);
 
                 TempData["SuccessMessage"] = _localizer["LoginSuccessful"].Value;
-                _logger.LogInformation("External login successful for existing user: {Email}", email);
-                
+                _logger.LogInformation("External login successful. CorrelationId: {CorrelationId}, Role: {Role}, Popup: {Popup}", correlationId, roleClaim, popup);
+
                 if (popup)
                 {
                     var redirectUrl = GetRedirectUrlByRole(roleClaim);
-                    var script = $"<html><body><script>window.opener.postMessage({{ type: 'auth_success', url: '{redirectUrl}' }}, '*'); window.close();</script></body></html>";
-                    return Content(script, "text/html");
+                    return View("ExternalLoginPopupResult", new ExternalLoginPopupResultViewModel
+                    {
+                        Status = "success",
+                        RedirectUrl = redirectUrl,
+                        Message = _localizer["LoginSuccessful"].Value,
+                        AttemptId = safeAttemptId,
+                        TargetOrigin = targetOrigin
+                    });
                 }
 
                 return RedirectByRole(roleClaim);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Unexpected error during external login callback for email: {Email}", email);
-                TempData["ErrorMessage"] = _localizer["ErrorProcessingLogin"].Value;
-                return RedirectToAction("Login");
+                _logger.LogError(ex, "Unexpected error during external login callback. CorrelationId: {CorrelationId}", correlationId);
+                return BuildPopupOrLoginFailure(isCancelled: false);
             }
+        }
+
+        private static string SanitizeAttemptId(string? attempt)
+        {
+            if (string.IsNullOrWhiteSpace(attempt))
+                return string.Empty;
+
+            var trimmed = attempt.Trim();
+            if (trimmed.Length > 64)
+                trimmed = trimmed[..64];
+
+            return System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"^[a-zA-Z0-9_-]+$")
+                ? trimmed
+                : string.Empty;
         }
 
         /// <summary>
@@ -530,7 +627,7 @@ namespace EduLab_MVC.Areas.Learner.Controllers
         {
             try
             {
-                _logger.LogInformation("External login confirmation for email: {Email}", model?.Email);
+                _logger.LogInformation("External login confirmation");
 
                 if (!ModelState.IsValid)
                 {
@@ -546,7 +643,7 @@ namespace EduLab_MVC.Areas.Learner.Controllers
                     {
                         ModelState.AddModelError(string.Empty, error);
                     }
-                    _logger.LogWarning("External login confirmation failed for email: {Email}", model.Email);
+                    _logger.LogWarning("External login confirmation failed");
                     return View(model);
                 }
 
@@ -567,17 +664,17 @@ namespace EduLab_MVC.Areas.Learner.Controllers
                     await MigrateGuestCartAndCleanupAsync(token);
 
                     TempData["SuccessMessage"] = _localizer["AccountCreated"].Value;
-                    _logger.LogInformation("External login confirmation successful for email: {Email}", model.Email);
+                    _logger.LogInformation("External login confirmation successful");
                     return RedirectByRole(roleClaim);
                 }
 
                 TempData["SuccessMessage"] = _localizer["AccountCreatedPleaseLogin2"].Value;
-                _logger.LogInformation("External login confirmation successful (no token) for email: {Email}", model.Email);
+                _logger.LogInformation("External login confirmation successful (no token)");
                 return RedirectToAction("Login");
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Unexpected error during external login confirmation for email: {Email}", model?.Email);
+                _logger.LogError(ex, "Unexpected error during external login confirmation");
                 TempData["ErrorMessage"] = _localizer["ErrorConfirmingAccount"].Value;
                 return View(model);
             }
@@ -663,15 +760,16 @@ namespace EduLab_MVC.Areas.Learner.Controllers
         /// <param name="fullName">The user's full name.</param>
         /// <param name="role">The user's role.</param>
         /// <param name="profileImage">The user's profile image URL.</param>
-        private void SetUserInfoCookies(string fullName, string role, string profileImage)
+        private void SetUserInfoCookies(string fullName, string role, string profileImage, bool rememberMe = true)
         {
             var cookieOptions = new CookieOptions
             {
-                Expires = DateTime.UtcNow.AddDays(7),
+                Path = "/",
+                Expires = rememberMe ? DateTimeOffset.UtcNow.AddDays(7) : null,
                 IsEssential = true,
                 HttpOnly = false,
-                Secure = true,
-                SameSite = SameSiteMode.Strict
+                Secure = Request.IsHttps,
+                SameSite = SameSiteMode.Lax
             };
 
             Response.Cookies.Append("UserFullName", fullName, cookieOptions);
@@ -703,8 +801,8 @@ namespace EduLab_MVC.Areas.Learner.Controllers
             {
                 Path = "/",
                 Expires = DateTimeOffset.UnixEpoch,
-                Secure = true,
-                SameSite = SameSiteMode.Strict
+                Secure = Request.IsHttps,
+                SameSite = SameSiteMode.Lax
             };
 
             Response.Cookies.Delete("AuthToken", options);

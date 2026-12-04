@@ -30,17 +30,14 @@ namespace EduLab_MVC.Areas.Admin.Controllers
         }
 
         [HttpGet]
+        [Authorize(Policy = "ViewSupport")]
         public async Task<IActionResult> Index()
         {
-            if (!User.HasClaim(c => c.Type == "ViewSupport"))
-                return Forbid();
-
             try
             {
                 ViewBag.UnreadCount = await _supportService.GetAgentUnreadCountAsync();
                 var apiBase = _configuration["ApiBaseUrl"] ?? "";
                 ViewBag.ApiBaseUrl = apiBase.Replace("/api/", "").TrimEnd('/');
-                ViewBag.AuthToken = Request.Cookies["AuthToken"] ?? "";
             }
             catch (Exception ex)
             {
@@ -51,31 +48,25 @@ namespace EduLab_MVC.Areas.Admin.Controllers
         }
 
         [HttpGet]
+        [Authorize(Policy = "ViewSupport")]
         public async Task<IActionResult> GetConversations()
         {
-            if (!User.HasClaim(c => c.Type == "ViewSupport"))
-                return Forbid();
-
             var conversations = await _supportService.GetAllConversationsAsync();
             return Json(conversations);
         }
 
         [HttpGet]
+        [Authorize(Policy = "ViewSupport")]
         public async Task<IActionResult> GetConversation(int id)
         {
-            if (!User.HasClaim(c => c.Type == "ViewSupport"))
-                return Forbid();
-
             var detail = await _supportService.GetConversationDetailAsync(id);
             return Json(detail);
         }
 
         [HttpPost]
+        [Authorize(Policy = "HandleSupport")]
         public async Task<IActionResult> SendMessage(int id, [FromBody] string content)
         {
-            if (!User.HasClaim(c => c.Type == "HandleSupport"))
-                return Forbid();
-
             if (string.IsNullOrWhiteSpace(content))
                 return Json(new { success = false, message = "Message is required" });
 
@@ -84,31 +75,25 @@ namespace EduLab_MVC.Areas.Admin.Controllers
         }
 
         [HttpPost]
+        [Authorize(Policy = "HandleSupport")]
         public async Task<IActionResult> SetStatus(int id, [FromQuery] bool open)
         {
-            if (!User.HasClaim(c => c.Type == "HandleSupport"))
-                return Forbid();
-
             var success = await _supportService.SetConversationStatusAsync(id, open);
             return Json(new { success });
         }
 
         [HttpPost]
+        [Authorize(Policy = "HandleSupport")]
         public async Task<IActionResult> MarkAllRead()
         {
-            if (!User.HasClaim(c => c.Type == "HandleSupport"))
-                return Forbid();
-
             var marked = await _supportService.MarkAllReadAsync();
             return Json(new { success = true, marked });
         }
 
         [HttpGet]
+        [Authorize(Policy = "ViewSupport")]
         public async Task<IActionResult> UnreadCount()
         {
-            if (!User.HasClaim(c => c.Type == "ViewSupport"))
-                return Forbid();
-
             var count = await _supportService.GetAgentUnreadCountAsync();
             return Json(count);
         }

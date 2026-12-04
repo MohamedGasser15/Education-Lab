@@ -67,7 +67,10 @@ namespace EduLab_MVC.Areas.Instructor.Controllers
             {
                 _logger.LogInformation("Loading instructor courses index page");
 
-                var courses = await _courseService.GetInstructorCoursesAsync();
+                var courses = (await _courseService.GetInstructorCoursesAsync())
+                    .OrderByDescending(c => c.CreatedAt)
+                    .ThenByDescending(c => c.Id)
+                    .ToList();
                 await LoadCategoriesViewBagAsync();
 
                 _logger.LogInformation("Loaded {CourseCount} courses for instructor", courses.Count);
@@ -217,7 +220,7 @@ namespace EduLab_MVC.Areas.Instructor.Controllers
             {
                 _logger.LogInformation("Getting course details for ID: {CourseId}", id);
 
-                var course = await _courseService.GetCourseByIdAsync(id);
+                var course = await _courseService.GetInstructorCourseByIdAsync(id);
                 if (course == null)
                 {
                     _logger.LogWarning("Course not found for details. ID: {CourseId}", id);
@@ -443,7 +446,7 @@ namespace EduLab_MVC.Areas.Instructor.Controllers
             {
                 _logger.LogInformation("Loading curriculum page for course ID: {CourseId}", id);
 
-                var course = await _courseService.GetCourseByIdAsync(id);
+                var course = await _courseService.GetInstructorCourseByIdAsync(id);
                 if (course == null)
                     return NotFound();
 
@@ -470,7 +473,7 @@ namespace EduLab_MVC.Areas.Instructor.Controllers
             {
                 _logger.LogInformation("Loading settings page for course ID: {CourseId}", id);
 
-                var course = await _courseService.GetCourseByIdAsync(id);
+                var course = await _courseService.GetInstructorCourseByIdAsync(id);
                 if (course == null)
                     return NotFound();
 
@@ -745,7 +748,7 @@ namespace EduLab_MVC.Areas.Instructor.Controllers
 
         private async Task<bool> IsOwnedCourseAsync(int courseId)
         {
-            var course = await _courseService.GetCourseByIdAsync(courseId);
+            var course = await _courseService.GetInstructorCourseByIdAsync(courseId);
             return await IsCurrentInstructorOwnerAsync(course);
         }
 

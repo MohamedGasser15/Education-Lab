@@ -1,4 +1,4 @@
-using EduLab_MVC.Models.DTOs.Cart;
+using EduLab_Contracts.DTOs.Cart;
 using EduLab_MVC.Models.DTOs.Coupon;
 using EduLab_MVC.Services.ServiceInterfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -57,7 +57,7 @@ namespace EduLab_MVC.Controllers
             {
                 _logger.LogInformation("Loading cart page");
 
-                var cart = await _cartService.GetUserCartAsync(cancellationToken);
+                var cart = await _cartService.GetUserCartAsync(cancellationToken) ?? new CartDto();
 
                 _logger.LogInformation("Successfully loaded cart page with {ItemCount} items", cart.Items.Count);
                 return View(cart);
@@ -91,20 +91,23 @@ namespace EduLab_MVC.Controllers
                     return Json(new { success = false, message = _localizer["InvalidRequest"].Value });
                 }
 
-                var cart = await _cartService.AddItemToCartAsync(request, cancellationToken);
+                var cart = await _cartService.AddItemToCartAsync(request, cancellationToken) ?? new CartDto();
 
                 return Json(new
                 {
                     success = true,
                     message = _localizer["ItemAddedToCart"].Value,
-                    cartCount = cart.Items.Count
+                    cartCount = cart.TotalItems
                 });
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Unauthorized(new { success = false, requiresAuth = true, message = _localizer["PleaseLogin"].Value });
             }
             catch (InvalidOperationException ex)
             {
-                _logger.LogWarning(ex, "Duplicate course detected while adding to cart");
-                var message = ex.Message.Contains("مسجل بالفعل") ? _localizer["AlreadyEnrolled"].Value : _localizer["CourseAlreadyInCart"].Value;
-                return Json(new { success = false, message });
+                _logger.LogWarning(ex, "Cart operation rejected while adding course {CourseId}", request?.CourseId);
+                return Json(new { success = false, message = ResolveCartErrorMessage(ex, fallbackKey: "ErrorAddingItemToCart") });
             }
             catch (Exception ex)
             {
@@ -131,7 +134,7 @@ namespace EduLab_MVC.Controllers
                     return Json(new { success = false, message = _localizer["InvalidRequest"].Value });
                 }
 
-                var cart = await _cartService.GetUserCartAsync(cancellationToken);
+                var cart = await _cartService.GetUserCartAsync(cancellationToken) ?? new CartDto();
                 var existingItem = cart.Items?.FirstOrDefault(i => i.CourseId == request.CourseId);
 
                 bool inCart;
@@ -156,11 +159,14 @@ namespace EduLab_MVC.Controllers
                     message = inCart ? _localizer["ItemAddedToCart"].Value : _localizer["ItemRemovedSuccess"].Value
                 });
             }
+            catch (UnauthorizedAccessException)
+            {
+                return Unauthorized(new { success = false, requiresAuth = true, message = _localizer["PleaseLogin"].Value });
+            }
             catch (InvalidOperationException ex)
             {
-                _logger.LogWarning(ex, "Duplicate course detected while toggling cart");
-                var message = ex.Message.Contains("مسجل بالفعل") ? _localizer["AlreadyEnrolled"].Value : _localizer["CourseAlreadyInCart"].Value;
-                return Json(new { success = false, message });
+                _logger.LogWarning(ex, "Cart operation rejected while toggling course {CourseId}", request?.CourseId);
+                return Json(new { success = false, message = ResolveCartErrorMessage(ex, fallbackKey: "ErrorAddingToCart") });
             }
             catch (Exception ex)
             {
@@ -183,6 +189,10 @@ namespace EduLab_MVC.Controllers
                 _logger.LogInformation("Removing cart item via AJAX, cart item ID: {CartItemId}", cartItemId);
 
                 var cart = await _cartService.RemoveItemFromCartAsync(cartItemId, cancellationToken);
+                if (cart == null)
+                {
+                    return Json(new { success = false, message = _localizer["ErrorRemovingItemFromCart"].Value });
+                }
 
                 _logger.LogInformation("Successfully removed cart item via AJAX, cart item ID: {CartItemId}", cartItemId);
                 return Json(new
@@ -277,7 +287,7 @@ namespace EduLab_MVC.Controllers
                 var success = await _couponService.RemoveCouponAsync(cancellationToken);
                 if (success)
                 {
-                    var cart = await _cartService.GetUserCartAsync(cancellationToken);
+                    var cart = await _cartService.GetUserCartAsync(cancellationToken) ?? new CartDto();
                     return Json(new
                     {
                         success = true,
@@ -309,7 +319,7 @@ namespace EduLab_MVC.Controllers
             {
                 _logger.LogInformation("Getting cart summary via AJAX");
 
-                var cart = await _cartService.GetUserCartAsync(cancellationToken);
+                var cart = await _cartService.GetUserCartAsync(cancellationToken) ?? new CartDto();
 
                 _logger.LogInformation("Successfully retrieved cart summary via AJAX with {TotalItems} items", cart.TotalItems);
                 return Json(new
@@ -341,6 +351,32 @@ namespace EduLab_MVC.Controllers
                 _logger.LogError(ex, "Error rendering cart dropdown");
                 return Content(string.Empty, "text/html");
             }
+        }
+
+        private string ResolveCartErrorMessage(InvalidOperationException ex, string fallbackKey)
+        {
+            var code = ex.Data["ErrorCode"]?.ToString();
+            if (string.Equals(code, "ALREADY_ENROLLED", StringComparison.OrdinalIgnoreCase) ||
+                ex.Message.Contains("مسجل بالفعل", StringComparison.OrdinalIgnoreCase) ||
+                ex.Message.Contains("already enrolled", StringComparison.OrdinalIgnoreCase))
+            {
+                return _localizer["AlreadyEnrolled"].Value;
+            }
+
+            if (string.Equals(code, "ALREADY_IN_CART", StringComparison.OrdinalIgnoreCase) ||
+                ex.Message.Contains("موجود بالفعل", StringComparison.OrdinalIgnoreCase) ||
+                ex.Message.Contains("already in cart", StringComparison.OrdinalIgnoreCase))
+            {
+                return _localizer["CourseAlreadyInCart"].Value;
+            }
+
+            if (string.Equals(code, "INVALID_REQUEST", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(code, "INVALID_GUEST_ID", StringComparison.OrdinalIgnoreCase))
+            {
+                return _localizer["InvalidRequest"].Value;
+            }
+
+            return _localizer[fallbackKey].Value;
         }
 
         #endregion

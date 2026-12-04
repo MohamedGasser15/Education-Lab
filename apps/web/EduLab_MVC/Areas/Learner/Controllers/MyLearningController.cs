@@ -1,6 +1,6 @@
 using EduLab_MVC.Models.DTOs.Certificates;
-using EduLab_MVC.Models.DTOs.Enrollment;
-using EduLab_MVC.Models.DTOs.Wishlist;
+using EduLab_Contracts.DTOs.Enrollment;
+using EduLab_Contracts.DTOs.Wishlist;
 using EduLab_MVC.Models.ViewModels;
 using EduLab_MVC.Resources;
 using EduLab_MVC.Services.ServiceInterfaces;

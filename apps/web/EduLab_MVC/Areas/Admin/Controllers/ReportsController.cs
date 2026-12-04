@@ -31,7 +31,7 @@ namespace EduLab_MVC.Areas.Admin.Controllers
         /// <summary>
         /// Displays all user reports with filters
         /// </summary>
-        public async Task<IActionResult> Index(string? status, string? type, string? search, int page = 1, CancellationToken cancellationToken = default)
+        public async Task<IActionResult> Index(string? status, string? type, string? search, int page = 1, int pageSize = 10, CancellationToken cancellationToken = default)
         {
             try
             {
@@ -42,7 +42,8 @@ namespace EduLab_MVC.Areas.Admin.Controllers
                 }
 
                 page = Math.Max(1, page);
-                var model = await _reportService.GetAdminReportsAsync(status, type, search, page, 10, cancellationToken);
+                pageSize = Math.Clamp(pageSize, 5, 50);
+                var model = await _reportService.GetAdminReportsAsync(status, type, search, page, pageSize, cancellationToken);
 
                 if (model == null)
                 {
@@ -53,6 +54,7 @@ namespace EduLab_MVC.Areas.Admin.Controllers
                 ViewBag.SelectedStatus = status ?? "all";
                 ViewBag.SelectedType = type ?? "all";
                 ViewBag.Search = search;
+                ViewBag.PageSize = pageSize;
                 return View(model);
             }
             catch (OperationCanceledException)

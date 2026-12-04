@@ -1,3 +1,4 @@
+using EduLab_Contracts.DTOs.Wishlist;
 using EduLab_MVC.Models.DTOs.Wishlist;
 using EduLab_MVC.Resources;
 using Microsoft.Extensions.Localization;
@@ -111,7 +112,7 @@ namespace EduLab_MVC.Controllers
                 var wishlist = await _wishlistService.GetUserWishlistAsync(cancellationToken);
                 return PartialView("~/Areas/Learner/Views/Shared/Components/WishlistDropdown/_WishlistDropdown.cshtml", wishlist);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 return Content(string.Empty, "text/html");
             }
