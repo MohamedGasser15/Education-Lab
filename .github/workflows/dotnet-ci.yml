@@ -76,7 +76,7 @@ jobs:
           dotnet ef migrations has-pending-model-changes `
             --project apps/api/EduLab_Infrastructure/EduLab_Infrastructure.csproj `
             --startup-project apps/api/EduLab_API/EduLab_API.csproj `
-            -c Release --no-build
+            --configuration Release --no-build
 
       - name: Publish sanitized API & MVC Release artifacts
         run: |
