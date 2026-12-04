@@ -15,8 +15,24 @@ public class CertificateTypefaceProviderTests
         Directory.CreateDirectory(_fontsDir);
     }
 
+    private static string ResolveFontsFixtureDir()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null)
+        {
+            var candidate = Path.Combine(dir.FullName, "apps", "api", "EduLab_API", "wwwroot", "fonts");
+            if (Directory.Exists(candidate))
+                return candidate;
+
+            dir = dir.Parent;
+        }
+
+        throw new DirectoryNotFoundException(
+            $"Could not locate 'apps/api/EduLab_API/wwwroot/fonts' from '{AppContext.BaseDirectory}'.");
+    }
+
     private static string RealFont(string name) =>
-        Path.Combine(@"D:\Programming\MonoRepo Porjects\EducationLab\apps\api\EduLab_API\wwwroot\fonts", name);
+        Path.Combine(ResolveFontsFixtureDir(), name);
 
     [Fact]
     public void HealthyInter_ResolvesToInter()
