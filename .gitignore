@@ -365,13 +365,33 @@ FodyWeavers.xsd
 # Ignore all Images and Videos
 /EduLab_API/wwwroot/Images/
 /EduLab_API/wwwroot/Videos/
+/apps/api/EduLab_API/wwwroot/Images/
+/apps/api/EduLab_API/wwwroot/Videos/
+/apps/api/EduLab_API/App_Data/
+/apps/web/EduLab_MVC/App_Data/
 
 # OS files
 .DS_Store
 *.DS_Store
 
-# Firebase service account keys
+# Firebase service account keys & secrets
 firebase-key.json
 *firebase-key*.json
+**/Properties/PublishProfiles/*.pubxml.user
+secrets.json
+appsettings.Production.json
+**/appsettings.Production.json
+.env
+.env.*
+!.env.example
+key.properties
+*.jks
+*.keystore
+*.p12
+*.apk
+*.aab
+*.mdf
+*.ldf
+publish/
 
 
