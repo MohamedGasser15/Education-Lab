@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:dio/dio.dart' as dio;
 import 'package:flutter/foundation.dart';
@@ -42,11 +43,108 @@ class ApiClient {
 
   static bool get isConnected => networkStatus.value == NetworkStatus.connected;
 
+  static const int maxCacheEntries = 64;
   static final Map<String, ({dynamic data, DateTime expiry})> _memoryCache = {};
+  static final Map<String, Future<dynamic>> _inFlightGets = {};
+  static Completer<bool>? _refreshCompleter;
+  static int _sessionEpoch = 0;
 
-  /// Clears in-memory HTTP response cache.
+  @visibleForTesting
+  static int get sessionEpochForTesting => _sessionEpoch;
+
+  @visibleForTesting
+  static int get cacheLengthForTesting => _memoryCache.length;
+
+  @visibleForTesting
+  static int get inFlightCountForTesting => _inFlightGets.length;
+
+  @visibleForTesting
+  void setHttpClientAdapterForTesting(dio.HttpClientAdapter adapter) {
+    _dio.httpClientAdapter = adapter;
+  }
+
+  /// Clears in-memory HTTP response cache and invalidates in-flight GETs from prior sessions.
   static void clearCache() {
+    _sessionEpoch++;
     _memoryCache.clear();
+    _inFlightGets.clear();
+  }
+
+  static void _putCacheEntry(String key, dynamic data, Duration duration) {
+    final now = DateTime.now();
+    if (_memoryCache.length >= maxCacheEntries) {
+      _memoryCache.removeWhere((_, v) => !now.isBefore(v.expiry));
+      if (_memoryCache.length >= maxCacheEntries) {
+        _memoryCache.remove(_memoryCache.keys.first);
+      }
+    }
+    _memoryCache[key] = (data: data, expiry: now.add(duration));
+  }
+
+  /// Single-flight token refresh shared across concurrent requests in Flutter.
+  Future<bool> ensureRefreshedToken() async {
+    if (_refreshCompleter != null) {
+      return _refreshCompleter!.future;
+    }
+
+    final completer = Completer<bool>();
+    _refreshCompleter = completer;
+
+    try {
+      final accessToken = await AuthStorageService.getAccessToken();
+      final refreshToken = await AuthStorageService.getRefreshToken();
+      if (accessToken == null ||
+          accessToken.isEmpty ||
+          refreshToken == null ||
+          refreshToken.isEmpty) {
+        completer.complete(false);
+        return false;
+      }
+
+      final response = await _dio.post(
+        ApiConstants.refresh,
+        data: {'accessToken': accessToken, 'refreshToken': refreshToken},
+        options: dio.Options(
+          contentType: dio.Headers.jsonContentType,
+          headers: const {'X-Skip-Auth-Refresh': 'true'},
+        ),
+      );
+
+      if (response.statusCode == 200) {
+        final decoded = _tryDecode(response.data);
+        final data = decoded is Map<String, dynamic>
+            ? (decoded['data'] is Map<String, dynamic>
+                  ? decoded['data'] as Map<String, dynamic>
+                  : decoded)
+            : null;
+        final newAccess = (data?['accessToken'] ?? data?['token']) as String?;
+        final newRefresh = data?['refreshToken'] as String?;
+        if (newAccess != null &&
+            newAccess.isNotEmpty &&
+            newRefresh != null &&
+            newRefresh.isNotEmpty) {
+          await AuthStorageService.saveTokens(
+            accessToken: newAccess,
+            refreshToken: newRefresh,
+          );
+          completer.complete(true);
+          return true;
+        }
+      }
+
+      if (response.statusCode == 401 || response.statusCode == 403) {
+        await AuthStorageService.logout();
+      }
+      completer.complete(false);
+      return false;
+    } catch (_) {
+      completer.complete(false);
+      return false;
+    } finally {
+      if (identical(_refreshCompleter, completer)) {
+        _refreshCompleter = null;
+      }
+    }
   }
 
   dio.Dio _createDio() {
@@ -99,61 +197,87 @@ class ApiClient {
     Duration timeout = defaultTimeout,
     Duration? cacheDuration,
   }) async {
+    final requestEpoch = _sessionEpoch;
+    final headerKey = headers == null || headers.isEmpty
+        ? ''
+        : (headers.entries.map((e) => '${e.key}=${e.value}').toList()..sort())
+              .join('&');
     final cacheKey =
-        '${LocaleService.cachedLanguageCode}:$url?${queryParameters ?? {}}';
+        '$requestEpoch:${LocaleService.cachedLanguageCode}:$url?${queryParameters ?? {}}#$headerKey';
     if (cacheDuration != null) {
       final cached = _memoryCache[cacheKey];
       if (cached != null && DateTime.now().isBefore(cached.expiry)) {
         return cached.data;
       }
-    }
-
-    for (int attempt = 0; attempt <= retries; attempt++) {
-      try {
-        final response = await _dio.get(
-          url,
-          queryParameters: queryParameters,
-          options: dio.Options(
-            sendTimeout: timeout,
-            receiveTimeout: timeout,
-            headers: headers,
-          ),
-        );
-        if (response.statusCode == 200) {
-          networkStatus.value = NetworkStatus.connected;
-          final decoded = _tryDecode(response.data);
-          if (cacheDuration != null) {
-            _memoryCache[cacheKey] = (
-              data: decoded,
-              expiry: DateTime.now().add(cacheDuration),
-            );
-          }
-          return decoded;
-        }
-        throw ApiException(
-          response.statusCode ?? 0,
-          response.data?.toString() ?? '',
-        );
-      } catch (e) {
-        if (e is ApiException) rethrow;
-        if (_isNetworkError(e)) {
-          if (attempt < retries) {
-            await Future.delayed(Duration(seconds: 1 * (attempt + 1)));
-            continue;
-          }
-          checkConnectivity();
-        }
-        rethrow;
+      final existing = _inFlightGets[cacheKey];
+      if (existing != null) {
+        return await existing;
       }
     }
-    throw ApiException(0, 'Request failed after $retries retries');
+
+    Future<dynamic> executeGet() async {
+      for (int attempt = 0; attempt <= retries; attempt++) {
+        try {
+          final response = await _dio.get(
+            url,
+            queryParameters: queryParameters,
+            options: dio.Options(
+              sendTimeout: timeout,
+              receiveTimeout: timeout,
+              headers: headers,
+            ),
+          );
+          if (response.statusCode == 401 &&
+              attempt == 0 &&
+              !url.toLowerCase().contains('auth/refresh') &&
+              await ensureRefreshedToken()) {
+            continue;
+          }
+          if (response.statusCode == 200) {
+            networkStatus.value = NetworkStatus.connected;
+            final decoded = _tryDecode(response.data);
+            if (cacheDuration != null && requestEpoch == _sessionEpoch) {
+              _putCacheEntry(cacheKey, decoded, cacheDuration);
+            }
+            return decoded;
+          }
+          throw ApiException(
+            response.statusCode ?? 0,
+            response.data?.toString() ?? '',
+          );
+        } catch (e) {
+          if (e is ApiException) rethrow;
+          if (_isNetworkError(e)) {
+            if (attempt < retries) {
+              await Future.delayed(Duration(seconds: 1 * (attempt + 1)));
+              continue;
+            }
+            checkConnectivity();
+          }
+          rethrow;
+        }
+      }
+      throw ApiException(0, 'Request failed after $retries retries');
+    }
+
+    if (cacheDuration == null) {
+      return await executeGet();
+    }
+
+    final future = executeGet();
+    _inFlightGets[cacheKey] = future;
+    try {
+      return await future;
+    } finally {
+      _inFlightGets.remove(cacheKey);
+    }
   }
 
   Future<dynamic> post(
     String url, {
     dynamic body,
     Map<String, dynamic>? headers,
-    int retries = defaultRetries,
+    int retries = 0,
     Duration timeout = defaultTimeout,
   }) async {
     for (int attempt = 0; attempt <= retries; attempt++) {
@@ -168,8 +292,11 @@ class ApiClient {
             headers: headers,
           ),
         );
-        if (response.statusCode == 200) {
+        if (response.statusCode != null &&
+            response.statusCode! >= 200 &&
+            response.statusCode! < 300) {
           networkStatus.value = NetworkStatus.connected;
+          clearCache();
           return _tryDecode(response.data);
         }
         throw ApiException(
@@ -276,6 +403,7 @@ class ApiClient {
         );
         if (response.statusCode == 200 || response.statusCode == 204) {
           networkStatus.value = NetworkStatus.connected;
+          clearCache();
           return _tryDecode(response.data);
         }
         throw ApiException(
@@ -350,7 +478,7 @@ class ApiClient {
     String url, {
     dynamic body,
     Map<String, dynamic>? headers,
-    int retries = defaultRetries,
+    int retries = 0,
     Duration timeout = defaultTimeout,
   }) async {
     try {
@@ -390,6 +518,7 @@ class ApiClient {
         );
         if (response.statusCode == 200 || response.statusCode == 204) {
           networkStatus.value = NetworkStatus.connected;
+          clearCache();
           return _tryDecode(response.data);
         }
         throw ApiException(

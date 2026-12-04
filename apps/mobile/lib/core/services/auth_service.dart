@@ -118,7 +118,13 @@ class AuthService {
       throw _authError(map);
     }
     final result = (map['data'] as Map<String, dynamic>?) ?? {};
+    if (result['requiresTwoFactor'] == true) {
+      return result;
+    }
     final token = (result['token'] ?? result['accessToken'] ?? '') as String;
+    if (token.isEmpty) {
+      throw const AuthException(message: 'External authentication did not return a valid token');
+    }
     final refreshToken = (result['refreshToken'] ?? '') as String;
     final user =
         (result['user'] as Map<String, dynamic>?) ??
@@ -147,7 +153,13 @@ class AuthService {
       throw _authError(map);
     }
     final result = (map['data'] as Map<String, dynamic>?) ?? {};
+    if (result['requiresTwoFactor'] == true) {
+      return result;
+    }
     final token = (result['token'] ?? result['accessToken'] ?? '') as String;
+    if (token.isEmpty) {
+      throw const AuthException(message: 'External authentication did not return a valid token');
+    }
     final refreshToken = (result['refreshToken'] ?? '') as String;
     final user =
         (result['user'] as Map<String, dynamic>?) ??
@@ -169,23 +181,10 @@ class AuthService {
   }
 
   Future<void> refreshToken() async {
-    final accessToken = await AuthStorageService.getAccessToken();
-    final refreshToken = await AuthStorageService.getRefreshToken();
-    if (accessToken == null || refreshToken == null) {
-      throw const AuthException(message: 'No tokens found');
+    final ok = await _apiClient.ensureRefreshedToken();
+    if (!ok) {
+      throw const AuthException(message: 'Token refresh failed');
     }
-    final map = await _postEnvelope(ApiConstants.refresh, {
-      'accessToken': accessToken,
-      'refreshToken': refreshToken,
-    });
-    if (map['success'] == false) {
-      throw _authError(map);
-    }
-    final result = map['data'] as Map<String, dynamic>;
-    await AuthStorageService.saveTokens(
-      accessToken: result['accessToken'] as String,
-      refreshToken: result['refreshToken'] as String,
-    );
   }
 
   Future<void> revokeToken([String? token]) async {

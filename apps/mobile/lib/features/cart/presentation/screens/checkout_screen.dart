@@ -14,7 +14,6 @@ import 'package:mobile/core/widgets/app_button.dart';
 import 'package:mobile/core/widgets/app_network_image.dart';
 import 'package:mobile/features/cart/presentation/providers/cart_provider.dart';
 import 'package:mobile/features/cart/presentation/widgets/checkout_card_formatters.dart';
-import 'package:mobile/features/cart/presentation/widgets/checkout_card_theme.dart';
 import 'package:mobile/features/cart/presentation/widgets/checkout_confetti_painter.dart';
 import 'package:mobile/features/inbox/presentation/providers/notification_provider.dart';
 import 'package:mobile/features/learning/presentation/providers/enrollment_provider.dart';
@@ -29,7 +28,7 @@ class CheckoutScreen extends StatefulWidget {
 }
 
 class _CheckoutScreenState extends State<CheckoutScreen>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   // Stepper State (1: Customer Info, 2: Payment Method, 3: Confirmation, 4: Success)
   int _currentStep = 1;
   int _previousStep = 1;
@@ -40,7 +39,6 @@ class _CheckoutScreenState extends State<CheckoutScreen>
 
   // Form Controllers
   final _formKey = GlobalKey<FormState>();
-  final _cardFormKey = GlobalKey<FormState>();
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _postalCodeController = TextEditingController();
@@ -54,14 +52,14 @@ class _CheckoutScreenState extends State<CheckoutScreen>
   final TextEditingController _cardHolderController = TextEditingController();
 
   bool _isProcessing = false;
+  bool _isDisposed = false;
+  String? _activePendingCheckoutRef;
   String _orderNumber = '';
   String? _errorMessage;
 
   // 3D Card Flip Animation & Focus Nodes
   late final AnimationController _flipController;
-  late final Animation<double> _flipAnimation;
   late final AnimationController _shimmerController;
-  late final Animation<double> _shimmerAnimation;
 
   // Success Celebration & Confetti
   late final AnimationController _successAnimController;
@@ -85,23 +83,19 @@ class _CheckoutScreenState extends State<CheckoutScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadUserData();
+    _resumePendingCheckoutIfAny();
 
     _flipController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 550),
-    );
-    _flipAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _flipController, curve: Curves.easeInOutCubic),
     );
 
     _shimmerController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 3200),
     )..repeat();
-    _shimmerAnimation = Tween<double>(begin: -1.4, end: 2.2).animate(
-      CurvedAnimation(parent: _shimmerController, curve: Curves.easeInOutSine),
-    );
 
     _confettiParticles = _generateConfettiParticles();
     _successAnimController = AnimationController(
@@ -188,14 +182,6 @@ class _CheckoutScreenState extends State<CheckoutScreen>
 
   void _onCardFieldChanged() {
     if (mounted) {
-      final brand = _getCardBrand(_cardNumberController.text);
-      final maxLen = brand == 'AMEX' ? 4 : 3;
-      if (_cvcController.text.length > maxLen) {
-        _cvcController.text = _cvcController.text.substring(0, maxLen);
-        _cvcController.selection = TextSelection.collapsed(
-          offset: _cvcController.text.length,
-        );
-      }
       setState(() {});
     }
   }
@@ -223,7 +209,55 @@ class _CheckoutScreenState extends State<CheckoutScreen>
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        !_isDisposed &&
+        !_isProcessing &&
+        _currentStep != 4) {
+      _resumePendingCheckoutIfAny();
+    }
+  }
+
+  Future<void> _resumePendingCheckoutIfAny() async {
+    final pendingRef =
+        _activePendingCheckoutRef ?? await _stripeService.loadPendingCheckoutRef();
+    if (pendingRef == null || pendingRef.isEmpty || _isDisposed || !mounted) {
+      return;
+    }
+
+    final statusRes = await _paymentRepo.getCheckoutStatus(pendingRef);
+    if (_isDisposed || !mounted) return;
+    if (statusRes is Success<PaymentResponseModel>) {
+      final s = statusRes.data.status?.toLowerCase();
+      if (s == 'completed') {
+        await _stripeService.clearPendingCheckoutRef();
+        _activePendingCheckoutRef = null;
+        if (!mounted) return;
+        context.read<CartProvider>().fetchCart(forceRefresh: true);
+        context.read<EnrollmentProvider>().fetchEnrollments(forceRefresh: true);
+        context.read<NotificationProvider>().fetchNotifications(forceRefresh: true);
+        setState(() {
+          _isProcessing = false;
+          _currentStep = 4;
+          _paidAmount = statusRes.data.amount;
+          _purchasedItemsCount = context.read<CartProvider>().items.length;
+          _paidCardBrand = 'Stripe Checkout';
+          _paidLastFour = '****';
+          _purchaseTime = DateTime.now();
+          _orderNumber = 'EDU-${DateTime.now().millisecondsSinceEpoch.toString().substring(4)}';
+        });
+        _playSuccessCelebration();
+      } else if (s == 'failed' || s == 'canceled' || s == 'expired') {
+        await _stripeService.clearPendingCheckoutRef();
+        _activePendingCheckoutRef = null;
+      }
+    }
+  }
+
+  @override
   void dispose() {
+    _isDisposed = true;
+    WidgetsBinding.instance.removeObserver(this);
     _cardNumberFocusNode.removeListener(_onFocusChanged);
     _expiryFocusNode.removeListener(_onFocusChanged);
     _cardHolderFocusNode.removeListener(_onFocusChanged);
@@ -257,10 +291,6 @@ class _CheckoutScreenState extends State<CheckoutScreen>
         return;
       }
     }
-    if (step > _currentStep && _currentStep == 2) {
-      final isFree = context.read<CartProvider>().finalPrice <= 0;
-      if (!isFree && !_validateCardDetails()) return;
-    }
     HapticFeedback.lightImpact();
     setState(() {
       _previousStep = _currentStep;
@@ -269,16 +299,8 @@ class _CheckoutScreenState extends State<CheckoutScreen>
     });
   }
 
-  bool _validateCardDetails() {
-    final isValid = _cardFormKey.currentState?.validate() ?? false;
-    if (!isValid) {
-      HapticFeedback.mediumImpact();
-      return false;
-    }
-    return true;
-  }
-
   void _processPayment() async {
+    if (_isProcessing) return;
     HapticFeedback.mediumImpact();
     final loc = context.loc;
     setState(() {
@@ -296,7 +318,7 @@ class _CheckoutScreenState extends State<CheckoutScreen>
       return;
     }
 
-    // 1. Create Payment Intent on Backend API
+    // 1. Server-authoritative checkout request (server ignores client Amount)
     final request = PaymentRequestModel(
       amount: cartProvider.finalPrice,
       currency: 'usd',
@@ -321,68 +343,62 @@ class _CheckoutScreenState extends State<CheckoutScreen>
     String paymentIntentId = '';
 
     if (!isFree) {
-      // Parse Expiry MM / YY
-      final expiryParts = _expiryController.text.split('/');
-      final expMonth = int.tryParse(expiryParts.first.trim()) ?? 12;
-      var expYear = int.tryParse(expiryParts.last.trim()) ?? 2028;
-      if (expYear < 100) expYear += 2000;
-
-      // Create PaymentIntent in EduLab API and PaymentMethod in Stripe concurrently
-      final parallelResults = await Future.wait([
-        _paymentRepo.createPaymentIntent(request),
-        _stripeService.createPaymentMethod(
-          cardNumber: _cardNumberController.text,
-          expMonth: expMonth,
-          expYear: expYear,
-          cvc: _cvcController.text,
-          name: _cardHolderController.text.isNotEmpty
-              ? _cardHolderController.text.trim()
-              : _nameController.text.trim(),
-          phone: _phoneController.text.trim(),
-          postalCode: _postalCodeController.text.trim(),
-        ),
-      ]);
-
-      final intentResult = parallelResults[0] as Result<PaymentResponseModel>;
-      if (intentResult is! Success<PaymentResponseModel>) {
-        final msg = (intentResult as Failure).message;
+      // Use Stripe-hosted Checkout Session (no raw PAN/CVC transmitted by EduLab)
+      final sessionResult = await _paymentRepo.createCheckoutSession(
+        courseIds: courseIds,
+        currency: 'usd',
+      );
+      if (sessionResult is! Success<PaymentResponseModel>) {
+        final msg = (sessionResult as Failure).message;
         handlePaymentFailure(
           msg.isNotEmpty ? msg : loc.checkoutPaymentStartFailed,
         );
         return;
       }
 
-      final paymentResponse = intentResult.data;
-      paymentIntentId = paymentResponse.paymentIntentId ?? '';
-      final clientSecret = paymentResponse.clientSecret ?? '';
+      final sessionData = sessionResult.data;
+      paymentIntentId =
+          sessionData.checkoutReferenceId ?? sessionData.paymentIntentId ?? '';
+      final checkoutUrl = sessionData.checkoutUrl ?? '';
 
-      if (clientSecret.isEmpty) {
+      if (sessionData.status == 'completed' || sessionData.amount == 0) {
+        // Server resolved a legitimately free/100%-discounted checkout
+      } else if (checkoutUrl.isEmpty) {
         handlePaymentFailure(loc.checkoutClientSecretMissing);
         return;
-      }
+      } else {
+        _activePendingCheckoutRef = paymentIntentId;
+        await _stripeService.savePendingCheckoutRef(paymentIntentId);
+        final launchResult = await _stripeService.openHostedCheckout(checkoutUrl);
+        if (!launchResult.success) {
+          await _stripeService.clearPendingCheckoutRef();
+          _activePendingCheckoutRef = null;
+          handlePaymentFailure(
+            launchResult.errorMessage ?? loc.checkoutStripeProcessingFailed,
+          );
+          return;
+        }
 
-      final stripePmResult = parallelResults[1] as StripeResult;
-
-      if (!stripePmResult.success || stripePmResult.paymentMethodId == null) {
-        final msg =
-            stripePmResult.errorMessage ?? loc.checkoutCardVerificationFailed;
-        handlePaymentFailure(msg);
-        return;
-      }
-
-      // Confirm PaymentIntent in Stripe
-      final stripeConfirmResult = await _stripeService.confirmPaymentIntent(
-        paymentIntentId: paymentIntentId,
-        clientSecret: clientSecret,
-        paymentMethodId: stripePmResult.paymentMethodId!,
-      );
-
-      if (!stripeConfirmResult.success) {
-        final msg =
-            stripeConfirmResult.errorMessage ??
-            loc.checkoutStripeProcessingFailed;
-        handlePaymentFailure(msg);
-        return;
+        // Confirm via authoritative backend state (webhook / Checkout Session status)
+        final statusResult = await _stripeService.pollAuthoritativeStatus(
+          _paymentRepo,
+          paymentIntentId,
+          isCancelled: () => _isDisposed || !mounted,
+        );
+        if (statusResult is! Success<PaymentResponseModel> ||
+            statusResult.data.status?.toLowerCase() != 'completed') {
+          if (statusResult is Success<PaymentResponseModel>) {
+            await _stripeService.clearPendingCheckoutRef();
+            _activePendingCheckoutRef = null;
+          }
+          final msg = statusResult is Failure<PaymentResponseModel>
+              ? statusResult.message
+              : loc.checkoutServerConfirmationFailed;
+          handlePaymentFailure(msg);
+          return;
+        }
+        await _stripeService.clearPendingCheckoutRef();
+        _activePendingCheckoutRef = null;
       }
     } else {
       final intentResult = await _paymentRepo.createPaymentIntent(request);
@@ -394,25 +410,21 @@ class _CheckoutScreenState extends State<CheckoutScreen>
         return;
       }
       paymentIntentId = intentResult.data.paymentIntentId ?? '';
-    }
 
-    // 3. Confirm on Backend API (creates enrollments, clears cart, writes DB records, sends emails/notifications)
-    final confirmResult = await _paymentRepo.confirmPayment(paymentIntentId);
-    if (confirmResult is! Success<PaymentResponseModel>) {
-      final msg = (confirmResult as Failure).message;
-      handlePaymentFailure(
-        msg.isNotEmpty ? msg : loc.checkoutServerConfirmationFailed,
-      );
-      return;
+      final confirmResult = await _paymentRepo.confirmPayment(paymentIntentId);
+      if (confirmResult is! Success<PaymentResponseModel>) {
+        final msg = (confirmResult as Failure).message;
+        handlePaymentFailure(
+          msg.isNotEmpty ? msg : loc.checkoutServerConfirmationFailed,
+        );
+        return;
+      }
     }
 
     final paidAmount = cartProvider.finalPrice;
     final purchasedItemsCount = cartProvider.items.length;
-    final cleanNum = _cardNumberController.text.replaceAll(' ', '');
-    final paidCardBrand = isFree ? 'Free' : _getCardBrand(cleanNum);
-    final paidLastFour = cleanNum.length >= 4
-        ? cleanNum.substring(cleanNum.length - 4)
-        : '4242';
+    final paidCardBrand = isFree ? 'Free' : 'Stripe Checkout';
+    final paidLastFour = isFree ? '0000' : '****';
     final purchaseTime = DateTime.now();
 
     // 4. Synchronize with other Providers
@@ -1155,221 +1167,6 @@ class _CheckoutScreenState extends State<CheckoutScreen>
               ),
             ),
             const SizedBox(height: 14),
-
-            // Live Card Mockup
-            _buildLiveCreditCardPreview(),
-
-            const SizedBox(height: 14),
-
-            // Stripe Card Input Fields
-            Form(
-              key: _cardFormKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Card Number
-                  _buildInputField(
-                    controller: _cardNumberController,
-                    focusNode: _cardNumberFocusNode,
-                    label: context.loc.checkoutCardNumberLabel,
-                    hint: '4242 4242 4242 4242',
-                    icon: Icons.credit_card_rounded,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [CardNumberFormatter()],
-                    inputFill: inputFill,
-                    borderColor: borderColor,
-                    textColor: textColor,
-                    liveValidator: (v) {
-                      final clean = (v ?? '').replaceAll(' ', '');
-                      if (clean.isEmpty) return null;
-                      final isAmex =
-                          clean.startsWith('34') || clean.startsWith('37');
-                      final expectedLen = isAmex ? 15 : 16;
-                      if (clean.length >= expectedLen) {
-                        if (!isValidLuhn(clean)) {
-                          return context.loc.checkoutCardNumberInvalid;
-                        }
-                      }
-                      return null;
-                    },
-                    validator: (v) {
-                      final clean = (v ?? '').replaceAll(' ', '');
-                      if (clean.isEmpty) {
-                        return context.loc.checkoutCardNumberInvalid;
-                      }
-                      final isAmex =
-                          clean.startsWith('34') || clean.startsWith('37');
-                      final expectedLen = isAmex ? 15 : 16;
-                      if (clean.length < expectedLen || !isValidLuhn(clean)) {
-                        return context.loc.checkoutCardNumberInvalid;
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 12),
-
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Expiry Date
-                      Expanded(
-                        child: _buildInputField(
-                          controller: _expiryController,
-                          focusNode: _expiryFocusNode,
-                          label: context.loc.checkoutExpiryLabel,
-                          hint: 'MM / YY',
-                          icon: Icons.date_range_rounded,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [CardExpiryFormatter()],
-                          inputFill: inputFill,
-                          borderColor: borderColor,
-                          textColor: textColor,
-                          liveValidator: (v) {
-                            final text = (v ?? '').trim();
-                            if (text.isEmpty) return null;
-                            final clean = text.replaceAll(' ', '');
-                            if (clean.length >= 2) {
-                              final monthPart = clean
-                                  .substring(0, 2)
-                                  .replaceAll('/', '');
-                              final month = int.tryParse(monthPart);
-                              if (month != null && (month < 1 || month > 12)) {
-                                return context.loc.checkoutCardExpiredDate;
-                              }
-                            }
-                            final parts = text.split('/');
-                            if (parts.length == 2 &&
-                                parts[1].trim().length == 2) {
-                              final month = int.tryParse(parts[0].trim()) ?? 0;
-                              final year = int.tryParse(parts[1].trim()) ?? 0;
-                              final now = DateTime.now();
-                              final currentYear = now.year % 100;
-                              final currentMonth = now.month;
-
-                              if (month < 1 || month > 12) {
-                                return context.loc.checkoutCardExpiredDate;
-                              }
-                              if (year < currentYear ||
-                                  (year == currentYear &&
-                                      month < currentMonth) ||
-                                  year > currentYear + 25) {
-                                return context.loc.checkoutCardExpiredDate;
-                              }
-                            }
-                            return null;
-                          },
-                          validator: (v) {
-                            final text = (v ?? '').trim();
-                            if (text.isEmpty) {
-                              return context
-                                  .loc
-                                  .checkoutCardExpiryInvalidFormat;
-                            }
-                            final clean = text.replaceAll(' ', '');
-                            if (clean.length >= 2) {
-                              final monthPart = clean
-                                  .substring(0, 2)
-                                  .replaceAll('/', '');
-                              final month = int.tryParse(monthPart);
-                              if (month != null && (month < 1 || month > 12)) {
-                                return context.loc.checkoutCardExpiredDate;
-                              }
-                            }
-                            final parts = text.split('/');
-                            if (parts.length != 2 ||
-                                parts[0].trim().length != 2 ||
-                                parts[1].trim().length != 2) {
-                              return context
-                                  .loc
-                                  .checkoutCardExpiryInvalidFormat;
-                            }
-                            final month = int.tryParse(parts[0].trim()) ?? 0;
-                            final year = int.tryParse(parts[1].trim()) ?? 0;
-                            final now = DateTime.now();
-                            final currentYear = now.year % 100;
-                            final currentMonth = now.month;
-
-                            if (month < 1 || month > 12) {
-                              return context.loc.checkoutCardExpiredDate;
-                            }
-                            if (year < currentYear ||
-                                (year == currentYear && month < currentMonth) ||
-                                year > currentYear + 25) {
-                              return context.loc.checkoutCardExpiredDate;
-                            }
-                            return null;
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-
-                      // CVC
-                      Builder(
-                        builder: (context) {
-                          final currentBrand = _getCardBrand(
-                            _cardNumberController.text,
-                          );
-                          final isAmex = currentBrand == 'AMEX';
-                          final expectedCvcLength = isAmex ? 4 : 3;
-
-                          return Expanded(
-                            child: _buildInputField(
-                              controller: _cvcController,
-                              focusNode: _cvcFocusNode,
-                              label: context.loc.checkoutCVVLabel,
-                              hint: isAmex ? '••••' : '•••',
-                              icon: Icons.lock_outline_rounded,
-                              keyboardType: TextInputType.number,
-                              inputFormatters: [
-                                LengthLimitingTextInputFormatter(
-                                  expectedCvcLength,
-                                ),
-                                FilteringTextInputFormatter.digitsOnly,
-                              ],
-                              inputFill: inputFill,
-                              borderColor: borderColor,
-                              textColor: textColor,
-                              validator: (v) {
-                                final clean = (v ?? '').trim();
-                                if (clean.length != expectedCvcLength) {
-                                  return context.loc.checkoutCardCvcInvalid;
-                                }
-                                return null;
-                              },
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Cardholder Name
-                  _buildInputField(
-                    controller: _cardHolderController,
-                    focusNode: _cardHolderFocusNode,
-                    label: context.loc.checkoutCardHolderLabel,
-                    hint: context.loc.checkoutCardHolderHint,
-                    icon: Icons.badge_outlined,
-                    inputFormatters: [
-                      LengthLimitingTextInputFormatter(26),
-                      FilteringTextInputFormatter.allow(
-                        RegExp(r"[a-zA-Z\s\.\-']"),
-                      ),
-                    ],
-                    inputFill: inputFill,
-                    borderColor: borderColor,
-                    textColor: textColor,
-                    validator: (v) {
-                      if ((v ?? '').trim().isEmpty) {
-                        return context.loc.checkoutCardHolderNameRequired;
-                      }
-                      return null;
-                    },
-                  ),
-                ],
-              ),
-            ),
           ],
 
           const SizedBox(height: 18),
@@ -1395,7 +1192,6 @@ class _CheckoutScreenState extends State<CheckoutScreen>
                   label: context.loc.checkoutContinueToReview,
                   fontSize: 13,
                   onPressed: () {
-                    if (!isFree && !_validateCardDetails()) return;
                     _goToStep(3);
                   },
                 ),
@@ -1406,805 +1202,6 @@ class _CheckoutScreenState extends State<CheckoutScreen>
       ),
     );
   }
-
-  // ================= 3D INTERACTIVE CREDIT CARD PREVIEW =================
-  String _getCardBrand(String number) {
-    final clean = number.replaceAll(' ', '');
-    if (clean.startsWith('4')) return 'VISA';
-    if (clean.startsWith(RegExp(r'^(5[1-5]|2[2-7])'))) return 'Mastercard';
-    if (clean.startsWith(RegExp(r'^(34|37)'))) return 'AMEX';
-    if (clean.startsWith(RegExp(r'^(6011|65|64[4-9])'))) return 'Discover';
-    return 'VISA';
-  }
-
-  CardThemeConfig _getCardTheme(String brand) {
-    switch (brand) {
-      case 'Mastercard':
-        return const CardThemeConfig(
-          gradientColors: [
-            Color(0xFF18181B),
-            Color(0xFF27272A),
-            Color(0xFF7F1D1D),
-            Color(0xFFB91C1C),
-          ],
-          stops: [0.0, 0.35, 0.7, 1.0],
-          shadowColor: Color(0xFFDC2626),
-          accentOrb1: Color(0xFFF97316),
-          accentOrb2: Color(0xFFEF4444),
-          backStripeColor1: Color(0xFF09090B),
-          backStripeColor2: Color(0xFF1C1917),
-        );
-      case 'AMEX':
-        return const CardThemeConfig(
-          gradientColors: [
-            Color(0xFF064E3B),
-            Color(0xFF065F46),
-            Color(0xFF0F766E),
-            Color(0xFF0D9488),
-          ],
-          stops: [0.0, 0.3, 0.65, 1.0],
-          shadowColor: Color(0xFF0D9488),
-          accentOrb1: Color(0xFF34D399),
-          accentOrb2: Color(0xFF2DD4BF),
-          backStripeColor1: Color(0xFF022C22),
-          backStripeColor2: Color(0xFF064E3B),
-        );
-      case 'Discover':
-        return const CardThemeConfig(
-          gradientColors: [
-            Color(0xFF1E1B4B),
-            Color(0xFF312E81),
-            Color(0xFF4338CA),
-            Color(0xFFC2410C),
-          ],
-          stops: [0.0, 0.3, 0.65, 1.0],
-          shadowColor: Color(0xFFEA580C),
-          accentOrb1: Color(0xFFFB923C),
-          accentOrb2: Color(0xFFF97316),
-          backStripeColor1: Color(0xFF0F0E17),
-          backStripeColor2: Color(0xFF1E1B4B),
-        );
-      case 'VISA':
-      default:
-        return const CardThemeConfig(
-          gradientColors: [
-            Color(0xFF0F172A),
-            Color(0xFF1E3A8A),
-            Color(0xFF1D4ED8),
-            Color(0xFF2563EB),
-          ],
-          stops: [0.0, 0.35, 0.75, 1.0],
-          shadowColor: Color(0xFF1E3A8A),
-          accentOrb1: Colors.white,
-          accentOrb2: Color(0xFF38BDF8),
-          backStripeColor1: Color(0xFF090D16),
-          backStripeColor2: Color(0xFF181F2C),
-        );
-    }
-  }
-
-  Widget _buildBrandLogo(String brand, {bool small = false}) {
-    if (brand == 'Mastercard') {
-      return SizedBox(
-        width: small ? 28 : 38,
-        height: small ? 18 : 24,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Positioned(
-              left: 0,
-              child: Container(
-                width: small ? 18 : 24,
-                height: small ? 18 : 24,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFEB001B),
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ),
-            Positioned(
-              right: 0,
-              child: Container(
-                width: small ? 18 : 24,
-                height: small ? 18 : 24,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF79E1B).withValues(alpha: 0.9),
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    } else if (brand == 'AMEX') {
-      return Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: small ? 5 : 8,
-          vertical: small ? 2.5 : 4,
-        ),
-        decoration: BoxDecoration(
-          color: const Color(0xFF007BC1),
-          borderRadius: BorderRadius.circular(4),
-          border: Border.all(
-            color: Colors.white.withValues(alpha: 0.9),
-            width: 1,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.2),
-              blurRadius: 3,
-            ),
-          ],
-        ),
-        child: Text(
-          'AMEX',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: small ? 9 : 11,
-            fontWeight: FontWeight.w900,
-            fontFamily: 'Inter',
-            letterSpacing: 1.1,
-          ),
-        ),
-      );
-    } else if (brand == 'Discover') {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            'DISC',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: small ? 10 : 13,
-              fontWeight: FontWeight.w900,
-              fontFamily: 'Inter',
-              letterSpacing: 0.5,
-            ),
-          ),
-          Container(
-            width: small ? 8 : 10,
-            height: small ? 8 : 10,
-            margin: const EdgeInsets.symmetric(horizontal: 1.5),
-            decoration: const BoxDecoration(
-              color: Color(0xFFFF6000),
-              shape: BoxShape.circle,
-            ),
-          ),
-          Text(
-            'VER',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: small ? 10 : 13,
-              fontWeight: FontWeight.w900,
-              fontFamily: 'Inter',
-              letterSpacing: 0.5,
-            ),
-          ),
-        ],
-      );
-    }
-    return Text(
-      'VISA',
-      style: TextStyle(
-        color: Colors.white,
-        fontSize: small ? 13 : 18,
-        fontWeight: FontWeight.w900,
-        fontStyle: FontStyle.italic,
-        fontFamily: 'Inter',
-        letterSpacing: 1.5,
-        shadows: const [
-          Shadow(color: Colors.black38, offset: Offset(0, 1.5), blurRadius: 2),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildEmvChip() {
-    return Container(
-      width: 44,
-      height: 32,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(6),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color(0xFFFFDF7A),
-            Color(0xFFD4AF37),
-            Color(0xFFA67C00),
-            Color(0xFFE5C158),
-          ],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.25),
-            blurRadius: 3,
-            offset: const Offset(0, 1),
-          ),
-        ],
-        border: Border.all(
-          color: const Color(0xFF8A6800).withValues(alpha: 0.6),
-          width: 0.8,
-        ),
-      ),
-      child: Stack(
-        children: [
-          Center(
-            child: Container(
-              width: 30,
-              height: 20,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(4),
-                border: Border.all(color: const Color(0xFF7A5900), width: 0.7),
-              ),
-            ),
-          ),
-          Positioned(
-            left: 14,
-            top: 0,
-            bottom: 0,
-            child: Container(width: 0.7, color: const Color(0xFF7A5900)),
-          ),
-          Positioned(
-            right: 14,
-            top: 0,
-            bottom: 0,
-            child: Container(width: 0.7, color: const Color(0xFF7A5900)),
-          ),
-          Positioned(
-            top: 15,
-            left: 0,
-            right: 0,
-            child: Container(height: 0.7, color: const Color(0xFF7A5900)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // Metallic Light-Sweep Shimmer Overlay
-  Widget _buildShimmerOverlay() {
-    return AnimatedBuilder(
-      animation: _shimmerAnimation,
-      builder: (context, child) {
-        return IgnorePointer(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final width = constraints.maxWidth > 0
-                  ? constraints.maxWidth
-                  : 350.0;
-              final shimmerOffset = _shimmerAnimation.value * width;
-
-              return ClipRRect(
-                borderRadius: BorderRadius.circular(18),
-                child: Stack(
-                  children: [
-                    Positioned(
-                      top: -60,
-                      bottom: -60,
-                      left: shimmerOffset,
-                      child: Transform.rotate(
-                        angle: 0.45,
-                        child: Container(
-                          width: 55,
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [
-                                Colors.transparent,
-                                Colors.white.withValues(alpha: 0.03),
-                                Colors.white.withValues(alpha: 0.20),
-                                Colors.white.withValues(alpha: 0.03),
-                                Colors.transparent,
-                              ],
-                              stops: const [0.0, 0.3, 0.5, 0.7, 1.0],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildCardFront({
-    required String displayNumber,
-    required String cardHolder,
-    required String expiry,
-    required String brand,
-    bool isCardNumberFocused = false,
-    bool isCardHolderFocused = false,
-    bool isExpiryFocused = false,
-  }) {
-    final theme = _getCardTheme(brand);
-
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 400),
-      curve: Curves.easeInOut,
-      width: double.infinity,
-      height: 195,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: theme.gradientColors,
-          stops: theme.stops,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: theme.shadowColor.withValues(alpha: 0.4),
-            blurRadius: 22,
-            offset: const Offset(0, 8),
-          ),
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.3),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: Stack(
-          children: [
-            Positioned(
-              right: -30,
-              top: -30,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 400),
-                width: 160,
-                height: 160,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: theme.accentOrb1.withValues(alpha: 0.08),
-                ),
-              ),
-            ),
-            Positioned(
-              left: -40,
-              bottom: -40,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 400),
-                width: 180,
-                height: 180,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: theme.accentOrb2.withValues(alpha: 0.1),
-                ),
-              ),
-            ),
-            Positioned.fill(
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topRight,
-                    end: Alignment.bottomLeft,
-                    colors: [
-                      Colors.white.withValues(alpha: 0.14),
-                      Colors.transparent,
-                      Colors.transparent,
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            // Metallic Shimmer Light-Sweep
-            Positioned.fill(child: _buildShimmerOverlay()),
-            Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        children: [
-                          _buildEmvChip(),
-                          const SizedBox(width: 10),
-                          Transform.rotate(
-                            angle: math.pi / 2,
-                            child: const Icon(
-                              Icons.wifi_rounded,
-                              color: Colors.white70,
-                              size: 20,
-                            ),
-                          ),
-                        ],
-                      ),
-                      _buildBrandLogo(brand),
-                    ],
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 3,
-                    ),
-                    child: Directionality(
-                      textDirection: TextDirection.ltr,
-                      child: Text(
-                        displayNumber,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          letterSpacing: 2.6,
-                          fontWeight: FontWeight.w700,
-                          fontFamily: 'Inter',
-                          shadows: [
-                            Shadow(
-                              color: Colors.black54,
-                              offset: Offset(0, 1.5),
-                              blurRadius: 3,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 2,
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'CARD HOLDER',
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.65),
-                                  fontSize: 8.5,
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: 1.2,
-                                  fontFamily: 'Inter',
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                cardHolder,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  fontFamily: 'Inter',
-                                  letterSpacing: 0.5,
-                                  shadows: [
-                                    Shadow(
-                                      color: Colors.black45,
-                                      offset: Offset(0, 1),
-                                      blurRadius: 2,
-                                    ),
-                                  ],
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 2,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(
-                              'VALID THRU',
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.65),
-                                fontSize: 8.5,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 1.2,
-                                fontFamily: 'Inter',
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              expiry,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                fontFamily: 'Inter',
-                                letterSpacing: 1,
-                                shadows: [
-                                  Shadow(
-                                    color: Colors.black45,
-                                    offset: Offset(0, 1),
-                                    blurRadius: 2,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCardBack({
-    required String cvc,
-    required String brand,
-    bool isCvcFocused = false,
-  }) {
-    final isAmex = brand == 'AMEX';
-    final placeholder = isAmex ? '••••' : '•••';
-    final displayCvc = cvc.isEmpty ? placeholder : cvc;
-    final theme = _getCardTheme(brand);
-
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 400),
-      curve: Curves.easeInOut,
-      width: double.infinity,
-      height: 195,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            theme.gradientColors[0],
-            theme.gradientColors[1],
-            theme.gradientColors[0],
-          ],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.4),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: Stack(
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: 18),
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 400),
-                  width: double.infinity,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        theme.backStripeColor1,
-                        theme.backStripeColor2,
-                        theme.backStripeColor1,
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            flex: 7,
-                            child: Container(
-                              height: 36,
-                              decoration: const BoxDecoration(
-                                color: Color(0xFFE2E8F0),
-                                borderRadius: BorderRadius.horizontal(
-                                  left: Radius.circular(4),
-                                ),
-                              ),
-                              alignment: Alignment.centerLeft,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                              ),
-                              child: Text(
-                                'Authorized Signature',
-                                style: TextStyle(
-                                  fontFamily: 'Caveat',
-                                  fontSize: 12,
-                                  fontStyle: FontStyle.italic,
-                                  color: Colors.blueGrey.shade700,
-                                ),
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            flex: 3,
-                            child: Container(
-                              height: 36,
-                              decoration: const BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.horizontal(
-                                  right: Radius.circular(4),
-                                ),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                displayCvc,
-                                style: const TextStyle(
-                                  color: Color(0xFF0F172A),
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w900,
-                                  fontFamily: 'Inter',
-                                  letterSpacing: 2,
-                                  fontStyle: FontStyle.italic,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: Text(
-                          'SECURITY CODE (CVV)',
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.6),
-                            fontSize: 8,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 1,
-                            fontFamily: 'Inter',
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Spacer(),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Container(
-                        width: 32,
-                        height: 22,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(4),
-                          gradient: const LinearGradient(
-                            colors: [
-                              Color(0xFF94A3B8),
-                              Color(0xFFE2E8F0),
-                              Color(0xFF64748B),
-                              Color(0xFFCBD5E1),
-                            ],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.4),
-                            width: 0.5,
-                          ),
-                        ),
-                        child: Center(
-                          child: Icon(
-                            Icons.shield_outlined,
-                            size: 14,
-                            color: Colors.black.withValues(alpha: 0.4),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Issued by EduLab Global Payments. For customer support call +1-800-EDULAB.',
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.4),
-                            fontSize: 6.5,
-                            height: 1.2,
-                            fontFamily: 'Inter',
-                          ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      _buildBrandLogo(brand, small: true),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            // Metallic Shimmer Light-Sweep
-            Positioned.fill(child: _buildShimmerOverlay()),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // Live 3D Flippable Credit Card Widget
-  Widget _buildLiveCreditCardPreview() {
-    final rawNumber = _cardNumberController.text.trim();
-    final displayNumber = rawNumber.isEmpty ? '•••• •••• •••• ••••' : rawNumber;
-    final cardHolder = _cardHolderController.text.trim().isEmpty
-        ? 'CARDHOLDER NAME'
-        : _cardHolderController.text.toUpperCase();
-    final expiry = _expiryController.text.trim().isEmpty
-        ? 'MM / YY'
-        : _expiryController.text;
-    final cvc = _cvcController.text.trim();
-    final brand = _getCardBrand(displayNumber);
-
-    final isCardNumberFocused = _cardNumberFocusNode.hasFocus;
-    final isCardHolderFocused = _cardHolderFocusNode.hasFocus;
-    final isExpiryFocused = _expiryFocusNode.hasFocus;
-    final isCvcFocused = _cvcFocusNode.hasFocus;
-
-    return GestureDetector(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        if (_flipController.isCompleted) {
-          _flipController.reverse();
-        } else {
-          _flipController.forward();
-        }
-      },
-      child: AnimatedBuilder(
-        animation: _flipAnimation,
-        builder: (context, child) {
-          final angle = _flipAnimation.value * math.pi;
-          final isFront = _flipAnimation.value < 0.5;
-
-          return Transform(
-            transform: Matrix4.identity()
-              ..setEntry(3, 2, 0.0012)
-              ..rotateY(angle),
-            alignment: Alignment.center,
-            child: isFront
-                ? _buildCardFront(
-                    displayNumber: displayNumber,
-                    cardHolder: cardHolder,
-                    expiry: expiry,
-                    brand: brand,
-                    isCardNumberFocused: isCardNumberFocused,
-                    isCardHolderFocused: isCardHolderFocused,
-                    isExpiryFocused: isExpiryFocused,
-                  )
-                : Transform(
-                    transform: Matrix4.identity()..rotateY(math.pi),
-                    alignment: Alignment.center,
-                    child: _buildCardBack(
-                      cvc: cvc,
-                      brand: brand,
-                      isCvcFocused: isCvcFocused,
-                    ),
-                  ),
-          );
-        },
-      ),
-    );
-  }
-
   // ================= 4. STEP 3: ORDER CONFIRMATION =================
   Widget _buildOrderConfirmationStep(
     Color cardBg,

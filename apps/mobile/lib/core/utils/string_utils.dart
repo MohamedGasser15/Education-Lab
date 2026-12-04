@@ -27,6 +27,7 @@ class StringUtils {
     final parts = email.split('@');
     if (parts.length != 2) return email;
     final local = parts[0];
+    if (local.isEmpty) return email;
     if (local.length <= 2) return '${local[0]}*@${parts[1]}';
     return '${local.substring(0, 2)}${'*' * (local.length - 2)}@${parts[1]}';
   }
