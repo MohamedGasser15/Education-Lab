@@ -14,6 +14,7 @@ using EduLab_Infrastructure.DB;
 using EduLab_Infrastructure.Persistence.Repositories;
 using EduLab.Tests.Fakes;
 using EduLab_MVC.Common;
+using EduLab.Tests.Fakes;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
@@ -92,6 +93,7 @@ public class AuthenticationAndAccessControlTests
         return new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
             {
+                builder.UseContentRoot(TestInfrastructure.ResolveApiContentRoot());
                 builder.UseEnvironment("Testing");
                 builder.UseSetting("Jwt:Key", TestJwtKey);
                 builder.UseSetting("Jwt:Issuer", TestIssuer);

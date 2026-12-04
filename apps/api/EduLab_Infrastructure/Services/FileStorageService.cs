@@ -13,6 +13,13 @@ namespace EduLab_Infrastructure.Services
     /// </summary>
     public class FileStorageService : IFileStorageService
     {
+        private readonly string _webRootPath;
+
+        public FileStorageService(string? webRootPath = null)
+        {
+            _webRootPath = string.IsNullOrWhiteSpace(webRootPath) ? "wwwroot" : webRootPath;
+        }
+
         public async Task<string?> UploadFileAsync(IFormFile file, string folder, CancellationToken cancellationToken = default)
         {
             if (file == null || file.Length == 0)
@@ -27,7 +34,7 @@ namespace EduLab_Infrastructure.Services
             var headerLen = Math.Min(bytes.Length, 16);
             var ext = FileValidationHelper.ValidateAndGetExtension(file, category, bytes.AsSpan(0, headerLen));
 
-            var folderPath = FileValidationHelper.ResolveSafePath("wwwroot", sanitizedFolder)
+            var folderPath = FileValidationHelper.ResolveSafePath(_webRootPath, sanitizedFolder)
                 ?? throw new ArgumentException("Invalid target folder.");
 
             if (!Directory.Exists(folderPath))
@@ -59,7 +66,7 @@ namespace EduLab_Infrastructure.Services
                 throw new ArgumentException("Invalid or unsupported base64 file content.");
             }
 
-            var folderPath = FileValidationHelper.ResolveSafePath("wwwroot", sanitizedFolder)
+            var folderPath = FileValidationHelper.ResolveSafePath(_webRootPath, sanitizedFolder)
                 ?? throw new ArgumentException("Invalid target folder.");
 
             if (!Directory.Exists(folderPath))
@@ -79,14 +86,14 @@ namespace EduLab_Infrastructure.Services
         public bool DeleteVideoFile(string videoUrl) => DeleteFromWwwRoot(videoUrl);
         public bool DeleteVideoFileIfExists(string videoUrl) => DeleteFromWwwRoot(videoUrl);
 
-        private static bool DeleteFromWwwRoot(string? fileUrl)
+        private bool DeleteFromWwwRoot(string? fileUrl)
         {
             if (string.IsNullOrWhiteSpace(fileUrl) || fileUrl == "/Images/Courses/default.jpg")
                 return false;
 
             try
             {
-                var safePath = FileValidationHelper.ResolveSafePath("wwwroot", fileUrl);
+                var safePath = FileValidationHelper.ResolveSafePath(_webRootPath, fileUrl);
                 if (safePath == null)
                     return false;
 

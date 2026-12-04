@@ -40,12 +40,12 @@ public class FileStorageServiceTests
     [Fact]
     public async Task UploadFileAsync_SavesFileAndReturnsUrl()
     {
-        var originalDir = Directory.GetCurrentDirectory();
         var tempRoot = Path.Combine(Path.GetTempPath(), $"edulab-test-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tempRoot);
+        var webRoot = Path.Combine(tempRoot, "wwwroot");
+        Directory.CreateDirectory(webRoot);
         try
         {
-            Directory.SetCurrentDirectory(tempRoot);
+            var service = new FileStorageService(webRoot);
 
             var content = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00 };
             var file = new Mock<IFormFile>();
@@ -55,19 +55,18 @@ public class FileStorageServiceTests
                 .Callback<Stream, CancellationToken>((stream, _) => stream.Write(content, 0, content.Length))
                 .Returns(Task.CompletedTask);
 
-            var result = await _service.UploadFileAsync(file.Object, "users");
+            var result = await service.UploadFileAsync(file.Object, "users");
 
             Assert.NotNull(result);
             Assert.StartsWith("/users/", result);
             Assert.EndsWith(".png", result);
 
-            var savedPath = Path.Combine(tempRoot, "wwwroot", "users", Path.GetFileName(result));
+            var savedPath = Path.Combine(webRoot, "users", Path.GetFileName(result));
             Assert.True(File.Exists(savedPath));
             Assert.Equal(content, File.ReadAllBytes(savedPath));
         }
         finally
         {
-            Directory.SetCurrentDirectory(originalDir);
             if (Directory.Exists(tempRoot))
                 Directory.Delete(tempRoot, true);
         }
@@ -83,24 +82,23 @@ public class FileStorageServiceTests
     [Fact]
     public async Task UploadBase64FileAsync_ValidBase64_SavesFile()
     {
-        var originalDir = Directory.GetCurrentDirectory();
         var tempRoot = Path.Combine(Path.GetTempPath(), $"edulab-test-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tempRoot);
+        var webRoot = Path.Combine(tempRoot, "wwwroot");
+        Directory.CreateDirectory(webRoot);
         try
         {
-            Directory.SetCurrentDirectory(tempRoot);
+            var service = new FileStorageService(webRoot);
 
             var pdfBytes = System.Text.Encoding.ASCII.GetBytes("%PDF-1.4\n1 0 obj\n<<>>\nendobj\n");
-            var result = await _service.UploadBase64FileAsync(
+            var result = await service.UploadBase64FileAsync(
                 $"data:application/pdf;base64,{Convert.ToBase64String(pdfBytes)}", "cvs", ".pdf");
 
             Assert.NotNull(result);
             Assert.StartsWith("/cvs/", result);
-            Assert.True(File.Exists(Path.Combine(tempRoot, "wwwroot", "cvs", Path.GetFileName(result))));
+            Assert.True(File.Exists(Path.Combine(webRoot, "cvs", Path.GetFileName(result))));
         }
         finally
         {
-            Directory.SetCurrentDirectory(originalDir);
             if (Directory.Exists(tempRoot))
                 Directory.Delete(tempRoot, true);
         }
@@ -117,24 +115,23 @@ public class FileStorageServiceTests
     [Fact]
     public void DeleteFile_ExistingFile_ReturnsTrue()
     {
-        var originalDir = Directory.GetCurrentDirectory();
         var tempRoot = Path.Combine(Path.GetTempPath(), $"edulab-test-{Guid.NewGuid():N}");
-        var folder = Path.Combine(tempRoot, "wwwroot", "users");
+        var webRoot = Path.Combine(tempRoot, "wwwroot");
+        var folder = Path.Combine(webRoot, "users");
         Directory.CreateDirectory(folder);
         var filePath = Path.Combine(folder, "file.txt");
         File.WriteAllText(filePath, "x");
         try
         {
-            Directory.SetCurrentDirectory(tempRoot);
+            var service = new FileStorageService(webRoot);
 
-            var result = _service.DeleteFile("/users/file.txt");
+            var result = service.DeleteFile("/users/file.txt");
 
             Assert.True(result);
             Assert.False(File.Exists(filePath));
         }
         finally
         {
-            Directory.SetCurrentDirectory(originalDir);
             if (Directory.Exists(tempRoot))
                 Directory.Delete(tempRoot, true);
         }
