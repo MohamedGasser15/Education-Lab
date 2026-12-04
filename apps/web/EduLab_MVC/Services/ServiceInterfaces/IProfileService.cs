@@ -1,4 +1,5 @@
-﻿using EduLab_MVC.Models.DTOs.Profile;
+using EduLab_Contracts.DTOs.Profile;
+using EduLab_MVC.Models.DTOs.Profile;
 
 namespace EduLab_MVC.Services.ServiceInterfaces
 {

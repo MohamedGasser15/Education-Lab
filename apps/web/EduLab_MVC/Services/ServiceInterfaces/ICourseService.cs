@@ -33,6 +33,8 @@ namespace EduLab_MVC.Services.ServiceInterfaces
         /// Retrieves a course by its ID.
         /// </summary>
         Task<CourseDTO?> GetCourseByIdAsync(int id, CancellationToken cancellationToken = default);
+        Task<CourseDTO?> GetInstructorCourseByIdAsync(int id, CancellationToken cancellationToken = default);
+        Task<CourseDTO?> GetApprovedCourseByIdAsync(int id, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Retrieves the courses created by a specific instructor.

@@ -1,4 +1,4 @@
-using EduLab_MVC.Models.DTOs.Enrollment;
+using EduLab_Contracts.DTOs.Enrollment;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -18,12 +18,12 @@ namespace EduLab_MVC.Services.ServiceInterfaces
         /// <summary>
         /// Retrieves an enrollment by its ID.
         /// </summary>
-        Task<EnrollmentDto> GetEnrollmentByIdAsync(int enrollmentId, CancellationToken cancellationToken = default);
+        Task<EnrollmentDto?> GetEnrollmentByIdAsync(int enrollmentId, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Retrieves the current user's enrollment for a specific course.
         /// </summary>
-        Task<EnrollmentDto> GetUserCourseEnrollmentAsync(int courseId, CancellationToken cancellationToken = default);
+        Task<EnrollmentDto?> GetUserCourseEnrollmentAsync(int courseId, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Checks whether the current user is enrolled in a course.
@@ -33,7 +33,7 @@ namespace EduLab_MVC.Services.ServiceInterfaces
         /// <summary>
         /// Enrolls the current user in a course.
         /// </summary>
-        Task<EnrollmentDto> EnrollInCourseAsync(int courseId, CancellationToken cancellationToken = default);
+        Task<EnrollmentDto?> EnrollInCourseAsync(int courseId, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Unenrolls the current user from a course.

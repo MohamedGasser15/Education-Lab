@@ -108,7 +108,7 @@ namespace EduLab_MVC.Services
         /// <param name="courseId">Course identifier</param>
         /// <param name="cancellationToken">Cancellation token to cancel the operation</param>
         /// <returns>Course rating summary with statistics</returns>
-        public async Task<CourseRatingSummaryDto> GetCourseRatingSummaryAsync(int courseId, CancellationToken cancellationToken = default)
+        public async Task<CourseRatingSummaryDto?> GetCourseRatingSummaryAsync(int courseId, CancellationToken cancellationToken = default)
         {
             const string operationName = "GetCourseRatingSummaryAsync";
 
@@ -149,7 +149,7 @@ namespace EduLab_MVC.Services
         /// <param name="courseId">Course identifier</param>
         /// <param name="cancellationToken">Cancellation token to cancel the operation</param>
         /// <returns>User's rating for the course or null if not found</returns>
-        public async Task<RatingDto> GetMyRatingForCourseAsync(int courseId, CancellationToken cancellationToken = default)
+        public async Task<RatingDto?> GetMyRatingForCourseAsync(int courseId, CancellationToken cancellationToken = default)
         {
             const string operationName = "GetMyRatingForCourseAsync";
 
@@ -195,7 +195,7 @@ namespace EduLab_MVC.Services
         /// <param name="createRatingDto">Rating data to create</param>
         /// <param name="cancellationToken">Cancellation token to cancel the operation</param>
         /// <returns>Created rating DTO</returns>
-        public async Task<RatingDto> AddRatingAsync(CreateRatingDto createRatingDto, CancellationToken cancellationToken = default)
+        public async Task<RatingDto?> AddRatingAsync(CreateRatingDto createRatingDto, CancellationToken cancellationToken = default)
         {
             const string operationName = "AddRatingAsync";
 
@@ -246,7 +246,7 @@ namespace EduLab_MVC.Services
         /// <param name="updateRatingDto">Updated rating data</param>
         /// <param name="cancellationToken">Cancellation token to cancel the operation</param>
         /// <returns>Updated rating DTO</returns>
-        public async Task<RatingDto> UpdateRatingAsync(
+        public async Task<RatingDto?> UpdateRatingAsync(
             int ratingId,
             UpdateRatingDto updateRatingDto,
             CancellationToken cancellationToken = default)
@@ -338,7 +338,7 @@ namespace EduLab_MVC.Services
         /// <param name="courseId">Course identifier</param>
         /// <param name="cancellationToken">Cancellation token to cancel the operation</param>
         /// <returns>Rating eligibility information</returns>
-        public async Task<CanRateResponseDto> CanUserRateCourseAsync(int courseId, CancellationToken cancellationToken = default)
+        public async Task<CanRateResponseDto?> CanUserRateCourseAsync(int courseId, CancellationToken cancellationToken = default)
         {
             const string operationName = "CanUserRateCourseAsync";
 

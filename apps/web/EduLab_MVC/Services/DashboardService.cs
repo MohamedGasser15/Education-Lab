@@ -61,17 +61,29 @@ namespace EduLab_MVC.Services
                 }
 
                 _logger.LogWarning("Failed to get admin dashboard. Status code: {StatusCode}", response.StatusCode);
-                return new AdminDashboardDto();
+                return new AdminDashboardDto
+                {
+                    LoadFailed = true,
+                    ErrorMessage = $"Failed to load dashboard data (HTTP {(int)response.StatusCode})."
+                };
             }
             catch (OperationCanceledException)
             {
                 _logger.LogWarning("Operation {MethodName} was cancelled", methodName);
-                return new AdminDashboardDto();
+                return new AdminDashboardDto
+                {
+                    LoadFailed = true,
+                    ErrorMessage = "Dashboard request was cancelled."
+                };
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Exception occurred while fetching admin dashboard");
-                return new AdminDashboardDto();
+                return new AdminDashboardDto
+                {
+                    LoadFailed = true,
+                    ErrorMessage = "Unable to connect to the dashboard API."
+                };
             }
         }
 

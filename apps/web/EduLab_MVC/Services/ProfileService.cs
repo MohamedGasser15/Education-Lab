@@ -1,3 +1,4 @@
+using EduLab_Contracts.DTOs.Profile;
 using EduLab_MVC.Common;
 using EduLab_MVC.Models.DTOs.Profile;
 using EduLab_MVC.Services.ServiceInterfaces;

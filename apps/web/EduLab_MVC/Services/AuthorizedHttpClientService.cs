@@ -43,9 +43,9 @@ namespace EduLab_MVC.Services
                 token = _httpContextAccessor.HttpContext?.Request.Cookies["AuthToken"];
             }
 
-            _logger.LogInformation(
-                "Token from cookie: {Status}",
-                string.IsNullOrEmpty(token) ? "NOT FOUND" : $"FOUND ({token.Substring(0, 10)}...)"
+            _logger.LogDebug(
+                "Auth token status for outgoing API request: {Status}",
+                string.IsNullOrEmpty(token) ? "NOT FOUND" : "PRESENT"
             );
 
             if (!string.IsNullOrEmpty(token))
@@ -59,7 +59,8 @@ namespace EduLab_MVC.Services
             // Always forward the GuestId cookie so the API keeps the same guest cart.
             // This is also required for the cart migration request right after login,
             // which carries a Bearer token but must still be matched to the guest cart.
-            var guestId = _httpContextAccessor.HttpContext?.Request.Cookies["GuestId"];
+            var guestId = _httpContextAccessor.HttpContext?.Items["GuestId"] as string
+                          ?? _httpContextAccessor.HttpContext?.Request.Cookies["GuestId"];
             if (!string.IsNullOrEmpty(guestId))
             {
                 client.DefaultRequestHeaders.Add("Cookie", $"GuestId={guestId}");

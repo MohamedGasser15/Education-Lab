@@ -182,6 +182,37 @@ namespace EduLab_MVC.Services
         /// <param name="id">Course ID</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>Course details</returns>
+        public async Task<CourseDTO?> GetApprovedCourseByIdAsync(int id, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                var client = _httpClientService.CreateClient();
+                var response = await client.GetAsync($"{ApiEndpoints.LearnerCourses.Base}/{id}", cancellationToken);
+                if (!response.IsSuccessStatusCode)
+                    return null;
+
+                var content = await response.Content.ReadAsStringAsync(cancellationToken);
+                var course = JsonConvert.DeserializeObject<CourseDTO>(content);
+                if (course != null)
+                {
+                    var ratingSummary = await _ratingService.GetCourseRatingSummaryAsync(id, cancellationToken);
+                    if (ratingSummary != null)
+                    {
+                        course.AverageRating = ratingSummary.AverageRating;
+                        course.TotalRatings = ratingSummary.TotalRatings;
+                        course.RatingDistribution = ratingSummary.RatingDistribution;
+                    }
+                    UpdateImageUrl(course);
+                }
+                return course;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error getting approved course with ID {CourseId}", id);
+                return null;
+            }
+        }
+
         public async Task<CourseDTO?> GetCourseByIdAsync(int id, CancellationToken cancellationToken = default)
         {
             try
@@ -226,6 +257,33 @@ namespace EduLab_MVC.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Exception occurred while fetching course with ID {CourseId}", id);
+                return null;
+            }
+        }
+
+        public async Task<CourseDTO?> GetInstructorCourseByIdAsync(int id, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                var client = _httpClientService.CreateClient();
+                var response = await client.GetAsync($"{ApiEndpoints.InstructorCourses.Base}/{id}", cancellationToken);
+                if (!response.IsSuccessStatusCode)
+                {
+                    _logger.LogWarning("Failed to get instructor course with ID {CourseId}. Status code: {StatusCode}", id, response.StatusCode);
+                    return null;
+                }
+
+                var content = await response.Content.ReadAsStringAsync(cancellationToken);
+                var course = JsonConvert.DeserializeObject<CourseDTO>(content);
+                if (course != null)
+                {
+                    UpdateImageUrl(course);
+                }
+                return course;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Exception occurred while fetching instructor course with ID {CourseId}", id);
                 return null;
             }
         }

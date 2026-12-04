@@ -1,6 +1,6 @@
 using AutoMapper;
 using EduLab_MVC.Common;
-using EduLab_MVC.Models.DTOs.Enrollment;
+using EduLab_Contracts.DTOs.Enrollment;
 using EduLab_MVC.Services.ServiceInterfaces;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
@@ -101,7 +101,7 @@ namespace EduLab_MVC.Services
         /// <summary>
         /// Retrieves an enrollment by its ID.
         /// </summary>
-        public async Task<EnrollmentDto> GetEnrollmentByIdAsync(int enrollmentId, CancellationToken cancellationToken = default)
+        public async Task<EnrollmentDto?> GetEnrollmentByIdAsync(int enrollmentId, CancellationToken cancellationToken = default)
         {
             try
             {
@@ -129,7 +129,7 @@ namespace EduLab_MVC.Services
         /// <summary>
         /// Retrieves the current user's enrollment for a specific course.
         /// </summary>
-        public async Task<EnrollmentDto> GetUserCourseEnrollmentAsync(int courseId, CancellationToken cancellationToken = default)
+        public async Task<EnrollmentDto?> GetUserCourseEnrollmentAsync(int courseId, CancellationToken cancellationToken = default)
         {
             try
             {
@@ -197,7 +197,7 @@ namespace EduLab_MVC.Services
         /// <summary>
         /// Enrolls the current user in a course.
         /// </summary>
-        public async Task<EnrollmentDto> EnrollInCourseAsync(int courseId, CancellationToken cancellationToken = default)
+        public async Task<EnrollmentDto?> EnrollInCourseAsync(int courseId, CancellationToken cancellationToken = default)
         {
             try
             {

@@ -1,4 +1,5 @@
 using EduLab_MVC.Common;
+using EduLab_Contracts.DTOs.Wishlist;
 using EduLab_MVC.Models.DTOs.Wishlist;
 using EduLab_MVC.Services.ServiceInterfaces;
 using Microsoft.Extensions.Logging;
@@ -123,7 +124,7 @@ namespace EduLab_MVC.Services
         /// <param name="courseId">Unique identifier of the course to add</param>
         /// <param name="cancellationToken">Cancellation token to cancel the operation</param>
         /// <returns>Wishlist operation response</returns>
-        public async Task<WishlistResponse> AddToWishlistAsync(int courseId, CancellationToken cancellationToken = default)
+        public async Task<WishlistResponse?> AddToWishlistAsync(int courseId, CancellationToken cancellationToken = default)
         {
             const string operationName = "AddToWishlistAsync";
 
@@ -178,7 +179,7 @@ namespace EduLab_MVC.Services
         /// <param name="courseId">Unique identifier of the course to remove</param>
         /// <param name="cancellationToken">Cancellation token to cancel the operation</param>
         /// <returns>Wishlist operation response</returns>
-        public async Task<WishlistResponse> RemoveFromWishlistAsync(int courseId, CancellationToken cancellationToken = default)
+        public async Task<WishlistResponse?> RemoveFromWishlistAsync(int courseId, CancellationToken cancellationToken = default)
         {
             const string operationName = "RemoveFromWishlistAsync";
 

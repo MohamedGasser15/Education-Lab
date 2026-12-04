@@ -1,4 +1,5 @@
-using EduLab_MVC.Common;
+﻿using EduLab_MVC.Common;
+using EduLab_Contracts.DTOs.Cart;
 using EduLab_MVC.Models.DTOs.Cart;
 using EduLab_MVC.Services.ServiceInterfaces;
 using Microsoft.AspNetCore.Http;
@@ -71,7 +72,7 @@ namespace EduLab_MVC.Services
         /// </summary>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The user's cart DTO</returns>
-        public async Task<CartDto> GetUserCartAsync(CancellationToken cancellationToken = default)
+        public async Task<CartDto?> GetUserCartAsync(CancellationToken cancellationToken = default)
         {
             if (_cachedCart != null)
             {
@@ -170,7 +171,7 @@ namespace EduLab_MVC.Services
         /// <param name="request">The add to cart request</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The updated cart DTO</returns>
-        public async Task<CartDto> AddItemToCartAsync(AddToCartRequest request, CancellationToken cancellationToken = default)
+        public async Task<CartDto?> AddItemToCartAsync(AddToCartRequest request, CancellationToken cancellationToken = default)
         {
             try
             {
@@ -193,16 +194,38 @@ namespace EduLab_MVC.Services
                     var errorContent = await response.Content.ReadAsStringAsync();
                     _logger.LogWarning("API returned error {StatusCode}: {Error}", response.StatusCode, errorContent);
 
-                    try
+                    if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
                     {
-                        var errorObj = JsonConvert.DeserializeObject<dynamic>(errorContent);
-                        string message = errorObj?.message?.ToString() ?? "حدث خطأ أثناء إضافة المنتج إلى السلة";
-                        throw new InvalidOperationException(message);
+                        throw new UnauthorizedAccessException("Authentication required to modify cart.");
                     }
-                    catch (JsonException)
+
+                    string? message = null;
+                    string? errorCode = null;
+                    if (!string.IsNullOrWhiteSpace(errorContent))
                     {
-                        throw new InvalidOperationException($"API returned error {response.StatusCode}");
+                        try
+                        {
+                            var errorObj = JsonConvert.DeserializeObject<dynamic>(errorContent);
+                            message = errorObj?.message?.ToString();
+                            errorCode = errorObj?.code?.ToString();
+                        }
+                        catch (JsonException)
+                        {
+                            // Non-JSON error body
+                        }
                     }
+
+                    var ex = new InvalidOperationException(
+                        string.IsNullOrWhiteSpace(message)
+                            ? $"API returned error {(int)response.StatusCode} ({response.StatusCode})"
+                            : message);
+                    if (!string.IsNullOrWhiteSpace(errorCode))
+                        ex.Data["ErrorCode"] = errorCode;
+                    else if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+                        ex.Data["ErrorCode"] = "COURSE_NOT_FOUND";
+                    else if (response.StatusCode == System.Net.HttpStatusCode.BadRequest)
+                        ex.Data["ErrorCode"] = "INVALID_REQUEST";
+                    throw ex;
                 }
             }
             catch (Exception ex)
@@ -219,7 +242,7 @@ namespace EduLab_MVC.Services
         /// <param name="cartItemId">The cart item ID</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The updated cart DTO</returns>
-        public async Task<CartDto> RemoveItemFromCartAsync(int cartItemId, CancellationToken cancellationToken = default)
+        public async Task<CartDto?> RemoveItemFromCartAsync(int cartItemId, CancellationToken cancellationToken = default)
         {
             try
             {
@@ -288,10 +311,10 @@ namespace EduLab_MVC.Services
             {
                 _logger.LogDebug("Checking if course ID: {CourseId} is in cart", courseId);
 
-                var cart = await GetUserCartAsync(cancellationToken);
+                var cart = await GetUserCartAsync(cancellationToken) ?? new CartDto();
 
                 // Check whether the course is already in the cart
-                var isInCart = cart.Items?.Any(item => item.CourseId == courseId) ?? false;
+                var isInCart = cart?.Items?.Any(item => item.CourseId == courseId) ?? false;
 
                 _logger.LogDebug("Course ID: {CourseId} is {Status} in cart",
                     courseId, isInCart ? "already" : "not");
@@ -309,13 +332,13 @@ namespace EduLab_MVC.Services
         /// </summary>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>Cart summary with total items and total price</returns>
-        public async Task<CartSummaryDto> GetCartSummaryAsync(CancellationToken cancellationToken = default)
+        public async Task<CartSummaryDto?> GetCartSummaryAsync(CancellationToken cancellationToken = default)
         {
             try
             {
                 _logger.LogInformation("Retrieving cart summary");
 
-                var cart = await GetUserCartAsync(cancellationToken);
+                var cart = await GetUserCartAsync(cancellationToken) ?? new CartDto();
 
                 _logger.LogInformation("Successfully retrieved cart summary with {TotalItems} items", cart.TotalItems);
                 return new CartSummaryDto

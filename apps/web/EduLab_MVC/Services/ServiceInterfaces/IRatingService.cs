@@ -27,7 +27,7 @@ namespace EduLab_MVC.Services.ServiceInterfaces
         /// <param name="courseId">Course identifier</param>
         /// <param name="cancellationToken">Cancellation token to cancel the operation</param>
         /// <returns>Course rating summary with statistics</returns>
-        Task<CourseRatingSummaryDto> GetCourseRatingSummaryAsync(int courseId, CancellationToken cancellationToken = default);
+        Task<CourseRatingSummaryDto?> GetCourseRatingSummaryAsync(int courseId, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Retrieves the current user's rating for a specific course
@@ -35,7 +35,7 @@ namespace EduLab_MVC.Services.ServiceInterfaces
         /// <param name="courseId">Course identifier</param>
         /// <param name="cancellationToken">Cancellation token to cancel the operation</param>
         /// <returns>User's rating for the course or null if not found</returns>
-        Task<RatingDto> GetMyRatingForCourseAsync(int courseId, CancellationToken cancellationToken = default);
+        Task<RatingDto?> GetMyRatingForCourseAsync(int courseId, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Adds a new rating for a course
@@ -43,7 +43,7 @@ namespace EduLab_MVC.Services.ServiceInterfaces
         /// <param name="createRatingDto">Rating data to create</param>
         /// <param name="cancellationToken">Cancellation token to cancel the operation</param>
         /// <returns>Created rating DTO</returns>
-        Task<RatingDto> AddRatingAsync(CreateRatingDto createRatingDto, CancellationToken cancellationToken = default);
+        Task<RatingDto?> AddRatingAsync(CreateRatingDto createRatingDto, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Updates an existing rating
@@ -52,7 +52,7 @@ namespace EduLab_MVC.Services.ServiceInterfaces
         /// <param name="updateRatingDto">Updated rating data</param>
         /// <param name="cancellationToken">Cancellation token to cancel the operation</param>
         /// <returns>Updated rating DTO</returns>
-        Task<RatingDto> UpdateRatingAsync(int ratingId, UpdateRatingDto updateRatingDto, CancellationToken cancellationToken = default);
+        Task<RatingDto?> UpdateRatingAsync(int ratingId, UpdateRatingDto updateRatingDto, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Deletes a user's rating
@@ -68,7 +68,7 @@ namespace EduLab_MVC.Services.ServiceInterfaces
         /// <param name="courseId">Course identifier</param>
         /// <param name="cancellationToken">Cancellation token to cancel the operation</param>
         /// <returns>Rating eligibility information</returns>
-        Task<CanRateResponseDto> CanUserRateCourseAsync(int courseId, CancellationToken cancellationToken = default);
+        Task<CanRateResponseDto?> CanUserRateCourseAsync(int courseId, CancellationToken cancellationToken = default);
         #endregion
     }
     #endregion

@@ -31,6 +31,11 @@ namespace EduLab_MVC.Services.ServiceInterfaces
         Task<List<InstructorDTO>> GetTopInstructorsAsync(int count = 4, CancellationToken cancellationToken = default);
 
         /// <summary>
+        /// Retrieves top instructors from the API along with a flag distinguishing API/timeout failures from genuine empty results.
+        /// </summary>
+        Task<(List<InstructorDTO> Instructors, bool IsError)> GetTopInstructorsWithStatusAsync(int count = 4, CancellationToken cancellationToken = default);
+
+        /// <summary>
         /// Retrieves all ratings/reviews for the current instructor's courses
         /// </summary>
         /// <param name="cancellationToken">Cancellation token to cancel the operation</param>

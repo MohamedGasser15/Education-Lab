@@ -163,18 +163,25 @@ namespace EduLab_MVC.Services
         /// <returns>List of top instructors</returns>
         public async Task<List<InstructorDTO>> GetTopInstructorsAsync(int count = 4, CancellationToken cancellationToken = default)
         {
+            var (instructors, _) = await GetTopInstructorsWithStatusAsync(count, cancellationToken);
+            return instructors;
+        }
+
+        /// <inheritdoc />
+        public async Task<(List<InstructorDTO> Instructors, bool IsError)> GetTopInstructorsWithStatusAsync(int count = 4, CancellationToken cancellationToken = default)
+        {
             if (count <= 0)
             {
-                return new List<InstructorDTO>();
+                return (new List<InstructorDTO>(), false);
             }
 
             var cacheKey = $"Mvc_Top_Instructors_{count}";
             if (_cache.TryGetValue(cacheKey, out List<InstructorDTO>? cachedInstructors) && cachedInstructors != null)
             {
-                return cachedInstructors;
+                return (cachedInstructors, false);
             }
 
-            const string methodName = nameof(GetTopInstructorsAsync);
+            const string methodName = nameof(GetTopInstructorsWithStatusAsync);
             _logger.LogInformation("Starting {MethodName} for {Count} instructors", methodName, count);
 
             try
@@ -184,27 +191,32 @@ namespace EduLab_MVC.Services
 
                 if (response.IsSuccessStatusCode)
                 {
-                    var content = await response.Content.ReadAsStringAsync();
+                    var content = await response.Content.ReadAsStringAsync(cancellationToken);
                     var instructors = JsonConvert.DeserializeObject<List<InstructorDTO>>(content) ?? new List<InstructorDTO>();
 
                     FixProfileImageUrls(instructors);
                     _logger.LogInformation("Successfully retrieved {Count} top instructors", instructors.Count);
                     _cache.Set(cacheKey, instructors, TopInstructorsCacheDuration);
-                    return instructors;
+                    return (instructors, false);
                 }
 
                 _logger.LogWarning("Failed to get top instructors. Status code: {StatusCode}", response.StatusCode);
-                return new List<InstructorDTO>();
+                return (new List<InstructorDTO>(), true);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                _logger.LogWarning("Operation {MethodName} was cancelled for count: {Count}", methodName, count);
-                return new List<InstructorDTO>();
+                _logger.LogWarning("Operation {MethodName} was cancelled by caller for count: {Count}", methodName, count);
+                return (new List<InstructorDTO>(), true);
+            }
+            catch (TaskCanceledException ex)
+            {
+                _logger.LogWarning(ex, "Timeout occurred while fetching top instructors for count: {Count}", count);
+                return (new List<InstructorDTO>(), true);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Exception occurred while fetching top instructors");
-                return new List<InstructorDTO>();
+                return (new List<InstructorDTO>(), true);
             }
         }
 

@@ -1,4 +1,5 @@
-﻿using EduLab_MVC.Models.DTOs.Cart;
+using EduLab_Contracts.DTOs.Cart;
+using EduLab_MVC.Models.DTOs.Cart;
 
 namespace EduLab_MVC.Services.ServiceInterfaces
 {
@@ -11,7 +12,7 @@ namespace EduLab_MVC.Services.ServiceInterfaces
             /// <summary>
             /// Retrieves the current user's cart.
             /// </summary>
-            Task<CartDto> GetUserCartAsync(CancellationToken cancellationToken = default);
+            Task<CartDto?> GetUserCartAsync(CancellationToken cancellationToken = default);
 
             /// <summary>
             /// Migrates the guest cart items to the authenticated user's cart.
@@ -21,12 +22,12 @@ namespace EduLab_MVC.Services.ServiceInterfaces
             /// <summary>
             /// Adds an item to the user's cart.
             /// </summary>
-            Task<CartDto> AddItemToCartAsync(AddToCartRequest request, CancellationToken cancellationToken = default);
+            Task<CartDto?> AddItemToCartAsync(AddToCartRequest request, CancellationToken cancellationToken = default);
 
             /// <summary>
             /// Removes an item from the user's cart.
             /// </summary>
-            Task<CartDto> RemoveItemFromCartAsync(int cartItemId, CancellationToken cancellationToken = default);
+            Task<CartDto?> RemoveItemFromCartAsync(int cartItemId, CancellationToken cancellationToken = default);
 
             /// <summary>
             /// Clears all items from the user's cart.
@@ -41,7 +42,7 @@ namespace EduLab_MVC.Services.ServiceInterfaces
         /// <summary>
         /// Retrieves a summary of the user's cart.
         /// </summary>
-        Task<CartSummaryDto> GetCartSummaryAsync(CancellationToken cancellationToken = default);
+        Task<CartSummaryDto?> GetCartSummaryAsync(CancellationToken cancellationToken = default);
         #endregion
     }
 }

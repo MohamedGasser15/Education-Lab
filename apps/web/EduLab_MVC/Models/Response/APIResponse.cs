@@ -27,12 +27,12 @@ namespace EduLab_MVC.Models.Response
         /// <summary>
         /// Main message for client
         /// </summary>
-        public string Message { get; set; }
+        public string? Message { get; set; }
 
         /// <summary>
         /// Single error (old structure)
         /// </summary>
-        public string Error { get; set; }
+        public string? Error { get; set; }
 
         /// <summary>
         /// Multiple errors (new structure)
@@ -42,15 +42,15 @@ namespace EduLab_MVC.Models.Response
         /// <summary>
         /// The actual data
         /// </summary>
-        public T Data { get; set; }
+        public T? Data { get; set; }
 
         /// <summary>
         /// Compatibility property for Result
         /// </summary>
-        public object Result
+        public object? Result
         {
             get => Data;
-            set => Data = (T)value;
+            set => Data = (T?)value;
         }
 
         /// <summary>
@@ -59,7 +59,7 @@ namespace EduLab_MVC.Models.Response
         public HttpStatusCode StatusCode { get; set; } = HttpStatusCode.OK;
 
         #region Factory Methods (Optional)
-        public static ApiResponse<T> SuccessResponse(T data, string message = null)
+        public static ApiResponse<T> SuccessResponse(T? data, string? message = null)
         {
             return new ApiResponse<T>
             {
@@ -70,7 +70,7 @@ namespace EduLab_MVC.Models.Response
             };
         }
 
-        public static ApiResponse<T> FailResponse(string message, List<string> errors = null)
+        public static ApiResponse<T> FailResponse(string message, List<string>? errors = null)
         {
             return new ApiResponse<T>
             {
