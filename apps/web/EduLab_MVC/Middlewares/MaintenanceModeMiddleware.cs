@@ -50,16 +50,15 @@ namespace EduLab_MVC.Middlewares
                     return;
                 }
 
-                // Not admin - allow only login, auth, static files, and maintenance page
-                var path = context.Request.Path.Value?.ToLowerInvariant() ?? "";
-                if (path.StartsWith("/Learner/auth/") ||
-                    path.StartsWith("/admin") ||
-                    path.StartsWith("/css") ||
-                    path.StartsWith("/js") ||
-                    path.StartsWith("/lib") ||
-                    path.StartsWith("/img") ||
-                    path.StartsWith("/fonts") ||
-                    path.StartsWith("/error/maintenance"))
+                // Not admin - allow only login/auth, static files, and maintenance page
+                var path = context.Request.Path.Value ?? string.Empty;
+                if (path.StartsWith("/learner/auth/", StringComparison.OrdinalIgnoreCase) ||
+                    path.StartsWith("/css", StringComparison.OrdinalIgnoreCase) ||
+                    path.StartsWith("/js", StringComparison.OrdinalIgnoreCase) ||
+                    path.StartsWith("/lib", StringComparison.OrdinalIgnoreCase) ||
+                    path.StartsWith("/img", StringComparison.OrdinalIgnoreCase) ||
+                    path.StartsWith("/fonts", StringComparison.OrdinalIgnoreCase) ||
+                    path.StartsWith("/error/maintenance", StringComparison.OrdinalIgnoreCase))
                 {
                     await _next(context);
                     return;

@@ -1,8 +1,13 @@
 using EduLab_MVC.Models.DTOs.Token;
 using EduLab_MVC.Services;
 using EduLab_MVC.Services.ServiceInterfaces;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using System;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace EduLab_MVC.Middlewares
@@ -14,6 +19,10 @@ namespace EduLab_MVC.Middlewares
     {
         private readonly RequestDelegate _next;
         private readonly ILogger<TokenRefreshMiddleware> _logger;
+        private const int StripeCount = 64;
+        private static readonly SemaphoreSlim[] _refreshStripes = Enumerable.Range(0, StripeCount)
+            .Select(_ => new SemaphoreSlim(1, 1))
+            .ToArray();
 
         /// <summary>
         /// Initializes a new instance of the <see cref="TokenRefreshMiddleware"/> class.
@@ -49,13 +58,38 @@ namespace EduLab_MVC.Middlewares
 
                         try
                         {
-                            var refreshRequest = new RefreshTokenRequestDTO
-                            {
-                                AccessToken = accessToken,
-                                RefreshToken = refreshToken
-                            };
+                            var tokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(refreshToken)));
+                            var stripe = _refreshStripes[(uint)BitConverter.ToInt32(SHA256.HashData(Encoding.UTF8.GetBytes(tokenHash)), 0) % StripeCount];
+                            var memoryCache = context.RequestServices.GetService<IMemoryCache>();
+                            var dedupKey = $"mvc_rt_dedup:{tokenHash}";
 
-                            var newTokens = await authService.RefreshToken(refreshRequest);
+                            TokenResponseDTO? newTokens = null;
+                            await stripe.WaitAsync(context.RequestAborted);
+                            try
+                            {
+                                if (memoryCache != null && memoryCache.TryGetValue(dedupKey, out TokenResponseDTO? cachedTokens) && cachedTokens != null)
+                                {
+                                    newTokens = cachedTokens;
+                                }
+                                else
+                                {
+                                    var refreshRequest = new RefreshTokenRequestDTO
+                                    {
+                                        AccessToken = accessToken,
+                                        RefreshToken = refreshToken
+                                    };
+
+                                    newTokens = await authService.RefreshToken(refreshRequest);
+                                    if (newTokens != null && memoryCache != null)
+                                    {
+                                        memoryCache.Set(dedupKey, newTokens, TimeSpan.FromSeconds(15));
+                                    }
+                                }
+                            }
+                            finally
+                            {
+                                stripe.Release();
+                            }
 
                             if (newTokens != null)
                             {
@@ -65,15 +99,13 @@ namespace EduLab_MVC.Middlewares
                                     newTokens.RefreshTokenExpiry
                                 );
 
-                                // Store the new token in Items so services can use it within the same request,
-                                // instead of reading the stale cookie that is not updated during the current request
+                                // Store the new token in Items so JwtCookieMiddleware & services use it within the same request
                                 context.Items["AuthToken"] = newTokens.AccessToken;
 
                                 _logger.LogInformation("Token refreshed successfully");
                             }
                             else
                             {
-                                // Temporary failure (e.g. the API is unavailable) — do not log the user out
                                 _logger.LogWarning("Token refresh failed, continuing without logging out");
                             }
                         }
@@ -177,8 +209,8 @@ namespace EduLab_MVC.Middlewares
                 {
                     Path = "/",
                     Expires = DateTimeOffset.UnixEpoch,
-                    Secure = true,
-                    SameSite = SameSiteMode.Strict
+                    Secure = context.Request.IsHttps,
+                    SameSite = SameSiteMode.Lax
                 };
 
                 context.Response.Cookies.Delete("AuthToken", cookieOptions);
