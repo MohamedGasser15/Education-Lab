@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using EduLab.Tests.Fakes;
 using EduLab_Infrastructure.DB;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -20,6 +21,7 @@ public class HealthEndpointTests
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
+            builder.UseContentRoot(TestInfrastructure.ResolveApiContentRoot());
             builder.UseEnvironment("Testing");
             builder.ConfigureAppConfiguration((_, cfg) =>
             {
@@ -49,6 +51,7 @@ public class HealthEndpointTests
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
+            builder.UseContentRoot(TestInfrastructure.ResolveApiContentRoot());
             builder.UseEnvironment("Testing");
             builder.ConfigureAppConfiguration((_, cfg) =>
             {

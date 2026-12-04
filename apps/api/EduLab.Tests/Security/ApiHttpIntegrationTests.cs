@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text;
+using EduLab.Tests.Fakes;
 using EduLab_Application.Common.Constants;
 using EduLab_Application.DTOs.Course;
 using EduLab_Application.ServiceInterfaces;
@@ -33,6 +34,7 @@ public class ApiHttpIntegrationTests
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
+            builder.UseContentRoot(TestInfrastructure.ResolveApiContentRoot());
             builder.UseEnvironment("Testing");
             builder.ConfigureAppConfiguration((_, cfg) =>
             {

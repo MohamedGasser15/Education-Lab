@@ -10,6 +10,7 @@ using EduLab_Domain.Entities;
 using EduLab_Domain.IRepository;
 using EduLab_Infrastructure.DB;
 using EduLab.Tests.Fakes;
+using EduLab.Tests.Fakes;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
@@ -228,6 +229,7 @@ public class InputValidationAndSecretHygieneTests
         await using var factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
             {
+                builder.UseContentRoot(TestInfrastructure.ResolveApiContentRoot());
                 builder.UseEnvironment("Testing");
                 builder.UseSetting("Jwt:Key", "IntegrationTestSigningKeyWithAtLeast32Bytes!");
                 builder.UseSetting("Jwt:Issuer", "https://edulabapi.runasp.net");

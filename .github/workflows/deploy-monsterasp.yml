@@ -119,7 +119,11 @@ jobs:
               exit 1
             }
             if ($ciRun.conclusion -ne "success") {
-              Write-Error "$ciName failed (conclusion: $($ciRun.conclusion)) for $targetSha. Deployment blocked."
+              if ($ciRun.conclusion -eq "cancelled") {
+                Write-Error "$ciName was cancelled for $targetSha. Deployment blocked."
+              } else {
+                Write-Error "$ciName did not succeed (conclusion: $($ciRun.conclusion)) for $targetSha. Deployment blocked."
+              }
               exit 1
             }
           }

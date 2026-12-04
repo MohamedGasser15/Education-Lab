@@ -1,5 +1,6 @@
 ﻿using EduLab_Application.Common.Constants;
 using EduLab_Application.DTOs.Coupon;
+using EduLab.Tests.Fakes;
 using EduLab_Application.DTOs.Payment;
 using EduLab_Application.ServiceInterfaces;
 using EduLab_Application.Services;
@@ -69,6 +70,7 @@ public class PaymentAndFinancialIntegrityTests
         return new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
             {
+                builder.UseContentRoot(TestInfrastructure.ResolveApiContentRoot());
                 builder.UseEnvironment("Testing");
                 builder.UseSetting("Jwt:Key", TestJwtKey);
                 builder.UseSetting("Jwt:Issuer", TestIssuer);
@@ -274,6 +276,7 @@ public class PaymentAndFinancialIntegrityTests
             // 1. Test HTTP webhook endpoint rejects invalid signature
             await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
             {
+                b.UseContentRoot(TestInfrastructure.ResolveApiContentRoot());
                 b.UseEnvironment("Testing");
                 b.UseSetting("Jwt:Key", TestJwtKey);
                 b.UseSetting("Jwt:Issuer", TestIssuer);

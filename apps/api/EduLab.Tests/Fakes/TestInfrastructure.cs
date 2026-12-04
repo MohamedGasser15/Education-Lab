@@ -19,6 +19,26 @@ namespace EduLab.Tests.Fakes;
 public static class TestInfrastructure
 {
     /// <summary>
+    /// Resolves the EduLab_API content root directory portably from AppContext.BaseDirectory,
+    /// avoiding process-global CurrentDirectory or solution-discovery ambiguity.
+    /// </summary>
+    public static string ResolveApiContentRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null)
+        {
+            var candidate = Path.Combine(dir.FullName, "apps", "api", "EduLab_API");
+            if (File.Exists(Path.Combine(candidate, "EduLab_API.csproj")))
+                return candidate;
+
+            dir = dir.Parent;
+        }
+
+        throw new DirectoryNotFoundException(
+            $"Could not locate 'apps/api/EduLab_API/EduLab_API.csproj' from '{AppContext.BaseDirectory}'.");
+    }
+
+    /// <summary>
     /// In-memory IConfiguration with the keys the API services expect.
     /// </summary>
     public static IConfiguration MockConfiguration(Dictionary<string, string>? overrides = null)
