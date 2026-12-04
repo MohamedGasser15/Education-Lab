@@ -56,7 +56,7 @@ jobs:
         run: flutter build apk --debug
 
       - name: Verify unsigned Android release APK build
-        run: flutter build apk --release --no-codesign
+        run: flutter build apk --release
 
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
