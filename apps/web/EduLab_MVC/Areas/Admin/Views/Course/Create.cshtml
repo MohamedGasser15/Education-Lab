@@ -3,9 +3,9 @@
     var isAr = CultureInfo.CurrentUICulture.Name.StartsWith("ar");
 }
 
-<div class="min-h-screen bg-gray-50 dark:bg-gray-900 page-enter" dir="@(isAr ? "rtl" : "ltr")">
+<div class="rounded-3xl bg-gray-50/70 dark:bg-slate-900/60 border border-gray-200/70 dark:border-slate-800/80 page-enter" dir="@(isAr ? "rtl" : "ltr")">
     <!-- Top bar -->
-    <div class="sticky top-0 z-30 bg-white/80 dark:bg-gray-800/80 backdrop-blur-lg border-b border-gray-200 dark:border-gray-700 animate-fade-in-down">
+    <div class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-lg border-b border-gray-200 dark:border-slate-700/80 rounded-t-3xl animate-fade-in-down">
         <div class="max-w-7xl mx-auto px-4 md:px-6 py-3 flex items-center justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
                 <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-blue-400 flex items-center justify-center shadow-lg shadow-blue-500/20 flex-shrink-0">
@@ -31,7 +31,7 @@
             <!-- Main column -->
             <div class="lg:col-span-2 space-y-6">
                 <!-- Title card -->
-                <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-5 stagger-1">
+                <div class="bg-white dark:bg-slate-800/90 rounded-2xl shadow-sm border border-gray-200 dark:border-slate-700/80 p-5 stagger-1">
                     <div class="flex items-center gap-2 mb-4">
                         <div class="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center">
                             <svg class="w-4 h-4 text-blue-600 dark:text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -44,20 +44,20 @@
                         <div>
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">@Localizer["CourseTitle"] <span class="text-red-500">*</span></label>
                             <input type="text" id="title" name="title" required
-                                   class="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all"
+                                   class="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-900/70 text-gray-800 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all"
                                    placeholder="@Localizer["CourseTitlePlaceholder"]">
                         </div>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">@Localizer["ShortDescription"] <span class="text-red-500">*</span></label>
                                 <textarea id="shortDescription" name="shortDescription" rows="3" required
-                                          class="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all resize-none"
+                                          class="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-900/70 text-gray-800 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all resize-none"
                                           placeholder="@Localizer["ShortDescriptionPlaceholder"]"></textarea>
                             </div>
                             <div>
                                 <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">@Localizer["Description"] <span class="text-red-500">*</span></label>
                                 <textarea id="description" name="description" rows="3" required
-                                          class="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all resize-none"
+                                          class="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-900/70 text-gray-800 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all resize-none"
                                           placeholder="@Localizer["DescriptionPlaceholder"]"></textarea>
                             </div>
                         </div>
@@ -65,7 +65,7 @@
                 </div>
 
                 <!-- Pricing & Category card -->
-                <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-5 stagger-2">
+                <div class="bg-white dark:bg-slate-800/90 rounded-2xl shadow-sm border border-gray-200 dark:border-slate-700/80 p-5 stagger-2">
                     <div class="flex items-center gap-2 mb-4">
                         <div class="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center">
                             <svg class="w-4 h-4 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -79,9 +79,10 @@
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">@Localizer["Price"] <span class="text-xs font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 px-2 py-0.5 rounded-md ms-1">USD ($)</span> <span class="text-red-500">*</span></label>
                             <div class="relative">
                                 <span class="absolute inset-y-0 start-0 flex items-center ps-3.5 pointer-events-none text-gray-400 font-bold text-base">$</span>
-                                <input type="number" id="price" name="price" step="0.01" min="0" max="999999" value="0" required
-                                       class="w-full ps-8 pe-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all font-semibold"
-                                       placeholder="0.00"
+                                <input type="number" id="price" name="price" step="1" min="0" max="999999" value="0" inputmode="numeric" required
+                                       class="w-full ps-8 pe-4 py-2.5 rounded-xl border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-900/70 text-gray-800 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all font-semibold"
+                                       placeholder="0"
+                                       onkeydown="if(['.',',','e','E','-','+'].includes(event.key))event.preventDefault();"
                                        oninput="validatePrice()">
                             </div>
                             <!-- Minimal Regional Pricing Preview Strip -->
@@ -111,7 +112,7 @@
                         <div>
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">@Localizer["Category"] <span class="text-red-500">*</span></label>
                             <select id="categoryId" name="categoryId" required
-                                    class="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all">
+                                    class="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-900/70 text-gray-800 dark:text-slate-100 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all">
                                 <option value="">@Localizer["SelectCategory"]</option>
                                 @foreach (var cat in ViewBag.Categories)
                                 {
@@ -121,23 +122,24 @@
                         </div>
                     </div>
 
-                    <div class="mt-4 p-4 bg-gray-50 dark:bg-gray-700 rounded-xl border border-gray-200 dark:border-gray-600">
+                    <div class="mt-4 p-4 bg-gray-50 dark:bg-slate-900/50 rounded-xl border border-gray-200 dark:border-slate-700">
                         <label class="flex items-center cursor-pointer">
                             <input type="checkbox" id="hasDiscount" class="hidden">
-                            <div class="relative w-12 h-6 bg-gray-300 dark:bg-gray-600 rounded-full transition-colors duration-300 flex-shrink-0" id="discountToggle">
+                            <div class="relative w-12 h-6 bg-gray-300 dark:bg-slate-600 rounded-full transition-colors duration-300 flex-shrink-0" id="discountToggle">
                                 <div class="absolute top-1 left-1 w-4 h-4 bg-white rounded-full transition-transform duration-300 shadow-sm" id="discountKnob"></div>
                             </div>
                             <span class="ms-3 text-sm font-medium text-gray-700 dark:text-gray-300">@Localizer["ActivateDiscount"]</span>
                         </label>
-                        <div id="discountSection" class="hidden mt-4 pt-4 border-t border-gray-200 dark:border-gray-600">
+                        <div id="discountSection" class="hidden mt-4 pt-4 border-t border-gray-200 dark:border-slate-700">
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">@Localizer["DiscountEGP"]</label>
-                            <input type="number" id="discount" name="discount" step="0.01" min="0"
-                                   class="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all"
+                            <input type="number" id="discount" name="discount" step="1" min="0" inputmode="numeric"
+                                   class="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-900/70 text-gray-800 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all"
                                    placeholder="0"
+                                   onkeydown="if(['.',',','e','E','-','+'].includes(event.key))event.preventDefault();"
                                    oninput="validateDiscount()">
-                            <p id="discountError" class="mt-2 text-sm text-red-600 font-medium hidden"></p>
-                            <p id="priceAfterDiscount" class="mt-2 text-sm text-green-600 font-medium hidden">
-                                @Localizer["PriceEGP"] بعد الخصم: <span id="afterDiscountAmount" class="font-bold"></span>
+                            <p id="discountError" class="mt-2 text-sm text-red-600 dark:text-red-400 font-medium hidden"></p>
+                            <p id="priceAfterDiscount" class="mt-2 text-sm text-green-600 dark:text-green-400 font-medium hidden">
+                                @Localizer["PriceEGP"] @Localizer["AfterDiscount"]: <span id="afterDiscountAmount" class="font-bold"></span>
                             </p>
                         </div>
                     </div>
@@ -146,8 +148,7 @@
                         <div>
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">@Localizer["Level"] <span class="text-red-500">*</span></label>
                             <select id="level" name="level" required
-                                    class="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all">
-                                @{ var isAr = CultureInfo.CurrentUICulture.Name.StartsWith("ar"); }
+                                    class="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-900/70 text-gray-800 dark:text-slate-100 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all">
                                 @foreach (var (code, arName, enName) in LevelData.Levels)
                                 {
                                     <option value="@code">@(isAr ? arName : enName)</option>
@@ -157,7 +158,7 @@
                         <div>
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">@Localizer["Language"] <span class="text-red-500">*</span></label>
                             <select id="language" name="language" required
-                                    class="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all">
+                                    class="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-900/70 text-gray-800 dark:text-slate-100 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all">
                                 @foreach (var lang in LanguageData.GetAll())
                                 {
                                     <option value="@lang.Code">@(isAr ? lang.ArabicName : lang.EnglishName)</option>
@@ -169,21 +170,22 @@
 
                 <!-- Requirements & Learnings side by side -->
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6 stagger-3">
-                    <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-5">
+                    <div class="bg-white dark:bg-slate-800/90 rounded-2xl shadow-sm border border-gray-200 dark:border-slate-700/80 p-5">
                         <div class="flex items-center gap-2 mb-4">
                             <div class="w-8 h-8 rounded-lg bg-purple-100 dark:bg-purple-900/30 flex items-center justify-center">
                                 <svg class="w-4 h-4 text-purple-600 dark:text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
                                 </svg>
                             </div>
-                            <h2 class="text-base font-bold text-gray-800 dark:text-white">@Localizer["RequirementsHeader"] <span class="text-red-500">*</span> <span class="text-xs font-normal text-gray-500">(@Localizer["Min3"])</span></h2>
+                            <h2 class="text-base font-bold text-gray-800 dark:text-white">@Localizer["RequirementsHeader"] <span class="text-red-500">*</span> <span class="text-xs font-normal text-gray-500 dark:text-gray-400">(@Localizer["Min3"])</span></h2>
                         </div>
                         <div class="space-y-2" id="requirementsContainer">
                             <div class="flex gap-2">
                                 <input type="text" id="newRequirement"
-                                       class="flex-1 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all text-sm"
-                                       placeholder="@Localizer["RequirementPlaceholder"]">
-                                <button type="button" onclick="addRequirement()"
+                                       class="flex-1 px-3 py-2 rounded-xl border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-900/70 text-gray-800 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all text-sm"
+                                       placeholder="@Localizer["RequirementPlaceholder"]"
+                                       onkeydown="if(event.key==='Enter'){event.preventDefault();addRequirement();}">
+                                <button type="button" id="addRequirementBtn" onclick="addRequirement()" aria-label="@Localizer["AddRequirement"]"
                                         class="px-3 py-2 bg-purple-600 text-white rounded-xl hover:bg-purple-700 transition-all text-sm whitespace-nowrap">
                                     <i class="fas fa-plus"></i>
                                 </button>
@@ -191,21 +193,22 @@
                             <ul id="requirementsList" class="space-y-1.5"></ul>
                         </div>
                     </div>
-                    <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-5">
+                    <div class="bg-white dark:bg-slate-800/90 rounded-2xl shadow-sm border border-gray-200 dark:border-slate-700/80 p-5">
                         <div class="flex items-center gap-2 mb-4">
                             <div class="w-8 h-8 rounded-lg bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center">
                                 <svg class="w-4 h-4 text-amber-600 dark:text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
                                 </svg>
                             </div>
-                            <h2 class="text-base font-bold text-gray-800 dark:text-white">@Localizer["LearningsHeader"] <span class="text-red-500">*</span> <span class="text-xs font-normal text-gray-500">(@Localizer["Min3"])</span></h2>
+                            <h2 class="text-base font-bold text-gray-800 dark:text-white">@Localizer["LearningsHeader"] <span class="text-red-500">*</span> <span class="text-xs font-normal text-gray-500 dark:text-gray-400">(@Localizer["Min3"])</span></h2>
                         </div>
                         <div class="space-y-2" id="learningsContainer">
                             <div class="flex gap-2">
                                 <input type="text" id="newLearning"
-                                       class="flex-1 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all text-sm"
-                                       placeholder="@Localizer["LearningPlaceholder"]">
-                                <button type="button" onclick="addLearning()"
+                                       class="flex-1 px-3 py-2 rounded-xl border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-900/70 text-gray-800 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all text-sm"
+                                       placeholder="@Localizer["LearningPlaceholder"]"
+                                       onkeydown="if(event.key==='Enter'){event.preventDefault();addLearning();}">
+                                <button type="button" id="addLearningBtn" onclick="addLearning()" aria-label="@Localizer["AddLearning"]"
                                         class="px-3 py-2 bg-amber-600 text-white rounded-xl hover:bg-amber-700 transition-all text-sm whitespace-nowrap">
                                     <i class="fas fa-plus"></i>
                                 </button>
@@ -219,7 +222,7 @@
             <!-- Side column -->
             <div class="space-y-6">
                 <!-- Image -->
-                <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-5 stagger-1">
+                <div class="bg-white dark:bg-slate-800/90 rounded-2xl shadow-sm border border-gray-200 dark:border-slate-700/80 p-5 stagger-1">
                     <div class="flex items-center gap-2 mb-3">
                         <div class="w-8 h-8 rounded-lg bg-sky-100 dark:bg-sky-900/30 flex items-center justify-center">
                             <svg class="w-4 h-4 text-sky-600 dark:text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -228,7 +231,7 @@
                         </div>
                         <h2 class="text-base font-bold text-gray-800 dark:text-white">@Localizer["CourseImage"]</h2>
                     </div>
-                    <div class="relative border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-xl p-4 text-center hover:border-sky-500 hover:bg-sky-50/50 dark:hover:bg-sky-900/10 transition-all duration-300 cursor-pointer group"
+                    <div class="relative border-2 border-dashed border-gray-300 dark:border-slate-600 bg-gray-50/50 dark:bg-slate-900/40 rounded-xl p-4 text-center hover:border-sky-500 hover:bg-sky-50/50 dark:hover:bg-sky-950/30 transition-all duration-300 cursor-pointer group"
                          onclick="document.getElementById('image').click()">
                         <input type="file" id="image" name="image" accept="image/*" class="hidden" onchange="previewImage(event)">
                         <div id="imagePreview" class="hidden mb-2">
@@ -284,15 +287,15 @@
         let requirements = [];
         let learnings = [];
 
-        function toInvNum(str) {
+        function toInvInt(str) {
             if (str === null || str === undefined) return '';
-            return String(str)
+            const norm = String(str)
                 .replace(/[\u0660-\u0669]/g, d => String.fromCharCode(d.charCodeAt(0) - 0x0660 + 48))
                 .replace(/[\u06F0-\u06F9]/g, d => String.fromCharCode(d.charCodeAt(0) - 0x06F0 + 48))
-                .replace(/\u066B/g, '.')
-                .replace(/\u066C/g, ',')
-                .trim();
+                .replace(/[^\d]/g, '');
+            return norm;
         }
+        function toInvNum(str) { return toInvInt(str); }
 
         document.getElementById('hasDiscount').addEventListener('change', function() {
             const toggle = document.getElementById('discountToggle');
@@ -345,7 +348,7 @@
         
         async function fetchLiveRates() {
             try {
-                const res = await fetch('/Home/GetLiveRates');
+                const res = await fetch('@Url.Action("GetLiveRates", "Home", new { area = "Learner" })');
                 if (res.ok) {
                     const data = await res.json();
                     if (data && data.rates) {
@@ -382,15 +385,17 @@
             if (estSar) estSar.textContent = (price * (_liveRates.SAR || 3.75)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' SAR';
             if (estEur) estEur.textContent = (price * (_liveRates.EUR || 0.88)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
             if (estAed) estAed.textContent = (price * (_liveRates.AED || 3.67)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' AED';
-        });
-            if (estSar) estSar.textContent = (price * 3.75).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         }
 
         function validatePrice() {
-            const price = document.getElementById('price').value;
+            const el = document.getElementById('price');
+            const clean = toInvInt(el.value);
+            if (el.value !== clean) el.value = clean;
+            let price = parseInt(clean, 10) || 0;
             if (price > 999999) {
                 showAlert('error', _str.priceMaxErr);
-                document.getElementById('price').value = 999999;
+                price = 999999;
+                el.value = '999999';
             }
             updateEstimates();
             validateDiscount();
@@ -399,16 +404,18 @@
         function validateDiscount() {
             const hasDiscount = document.getElementById('hasDiscount').checked;
             const discountInput = document.getElementById('discount');
+            const cleanDisc = toInvInt(discountInput.value);
+            if (discountInput.value !== cleanDisc) discountInput.value = cleanDisc;
             const discountError = document.getElementById('discountError');
             const priceAfter = document.getElementById('priceAfterDiscount');
             const afterAmount = document.getElementById('afterDiscountAmount');
-            const price = parseFloat(toInvNum(document.getElementById('price').value));
-            const discount = parseFloat(toInvNum(discountInput.value));
+            const price = parseInt(toInvInt(document.getElementById('price').value), 10) || 0;
+            const discount = parseInt(cleanDisc, 10);
 
             discountError.classList.add('hidden');
             priceAfter.classList.add('hidden');
 
-            if (!hasDiscount || !discountInput.value) return true;
+            if (!hasDiscount || !cleanDisc) return true;
 
             if (isNaN(discount) || discount < 0) {
                 discountError.textContent = _str.discountMustBePositive;
@@ -421,9 +428,13 @@
                 return false;
             }
 
-            afterAmount.textContent = (price - discount).toFixed(2);
+            afterAmount.textContent = String(price - discount);
             priceAfter.classList.remove('hidden');
             return true;
+        }
+
+        function escapeHtml(str) {
+            return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
         }
 
         function addRequirement() {
@@ -433,6 +444,7 @@
             requirements.push(val);
             input.value = '';
             renderRequirements(true);
+            input.focus();
         }
 
         function removeRequirement(index) {
@@ -443,9 +455,9 @@
         function renderRequirements(animate) {
             const list = document.getElementById('requirementsList');
             list.innerHTML = requirements.map((r, i) =>
-                `<li class="flex items-center justify-between bg-purple-50 dark:bg-purple-900/20 px-3 py-1.5 rounded-lg text-sm ${animate && i === requirements.length - 1 ? 'animate-pop-in' : ''}">
-                    <span class="text-gray-700 dark:text-gray-300">${r}</span>
-                    <button type="button" onclick="removeRequirement(${i})" class="text-red-500 hover:text-red-700 transition-colors">
+                `<li class="flex items-center justify-between gap-2 bg-purple-50 dark:bg-purple-950/50 border border-purple-200/70 dark:border-purple-800/60 px-3 py-1.5 rounded-lg text-sm ${animate && i === requirements.length - 1 ? 'animate-pop-in' : ''}">
+                    <span class="text-gray-800 dark:text-slate-100 break-words min-w-0 flex-1">${escapeHtml(r)}</span>
+                    <button type="button" onclick="removeRequirement(${i})" aria-label="Remove requirement" class="text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 transition-colors flex-shrink-0">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                     </button>
                 </li>`
@@ -459,6 +471,7 @@
             learnings.push(val);
             input.value = '';
             renderLearnings(true);
+            input.focus();
         }
 
         function removeLearning(index) {
@@ -469,9 +482,9 @@
         function renderLearnings(animate) {
             const list = document.getElementById('learningsList');
             list.innerHTML = learnings.map((l, i) =>
-                `<li class="flex items-center justify-between bg-amber-50 dark:bg-amber-900/20 px-3 py-1.5 rounded-lg text-sm ${animate && i === learnings.length - 1 ? 'animate-pop-in' : ''}">
-                    <span class="text-gray-700 dark:text-gray-300">${l}</span>
-                    <button type="button" onclick="removeLearning(${i})" class="text-red-500 hover:text-red-700 transition-colors">
+                `<li class="flex items-center justify-between gap-2 bg-amber-50 dark:bg-amber-950/50 border border-amber-200/70 dark:border-amber-800/60 px-3 py-1.5 rounded-lg text-sm ${animate && i === learnings.length - 1 ? 'animate-pop-in' : ''}">
+                    <span class="text-gray-800 dark:text-slate-100 break-words min-w-0 flex-1">${escapeHtml(l)}</span>
+                    <button type="button" onclick="removeLearning(${i})" aria-label="Remove learning outcome" class="text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300 transition-colors flex-shrink-0">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                     </button>
                 </li>`

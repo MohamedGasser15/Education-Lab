@@ -7,7 +7,7 @@
     var isOwnProfile = ViewBag.IsOwnProfile;
 }
 
-    <meta name="description" content="@Localizer["InstructorProfileMeta"] @Model.FullName - @Model.Title. @(Model.About.Length > 150 ? Model.About.Substring(0, 150) + "..." : Model.About)">
+    <meta name="description" content="@Localizer["InstructorProfileMeta"] @Model.FullName - @Model.Title. @((Model.About?.Length ?? 0) > 150 ? Model.About!.Substring(0, 150) + "..." : Model.About)">
     <meta name="keywords" content="Instructor, @Model.FullName, @string.Join(",", Model.Subjects), education, courses, training">
 
     <!-- Open Graph -->

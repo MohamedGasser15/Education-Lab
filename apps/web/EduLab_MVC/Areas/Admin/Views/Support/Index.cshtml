@@ -5,7 +5,6 @@
     var currentCulture = CultureInfo.CurrentUICulture.Name;
     var isAr = currentCulture.StartsWith("ar");
     var apiBase = (ViewBag.ApiBaseUrl as string) ?? "";
-    var authToken = (ViewBag.AuthToken as string) ?? "";
 }
 
 <style>
@@ -157,7 +156,6 @@
 <script src="https://cdn.jsdelivr.net/npm/@@microsoft/signalr@8.0.0/dist/browser/signalr.min.js"></script>
 <script>
     const API_BASE = '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(apiBase))';
-    const AUTH_TOKEN = '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(authToken))';
     const IS_AR = @(isAr ? "true" : "false");
     const LOCALE = {
         noConversations: '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(Localizer["NoConversations"].Value))',
@@ -176,11 +174,16 @@
     let connection = null;
 
     function connectHub() {
-        if (!window.signalR || !API_BASE || !AUTH_TOKEN) return;
+        if (!window.signalR || !API_BASE) return;
 
         connection = new signalR.HubConnectionBuilder()
             .withUrl(API_BASE + '/hubs/support', {
-                accessTokenFactory: () => AUTH_TOKEN
+                accessTokenFactory: async () => {
+                    const res = await fetch('/Learner/Support/GetSignalRToken');
+                    if (!res.ok) return '';
+                    const data = await res.json();
+                    return data.token || '';
+                }
             })
             .withAutomaticReconnect()
             .build();

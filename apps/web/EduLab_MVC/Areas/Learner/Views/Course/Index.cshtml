@@ -1,4 +1,4 @@
-@using EduLab_MVC.Models.DTOs.Category
+@using EduLab_Contracts.DTOs.Category
 @model List<EduLab_MVC.Models.DTOs.Course.CourseDTO>
 @{
     var isArabic = System.Globalization.CultureInfo.CurrentUICulture.Name.StartsWith("ar");
@@ -144,6 +144,16 @@
     .dark .swiper-button-next::after,
     .dark .swiper-button-prev::after {
         color: #60a5fa !important;
+    }
+
+    .swiper-container.grid-mode {
+        overflow: visible !important;
+    }
+
+    .category-block:hover,
+    .category-block:focus-within {
+        position: relative;
+        z-index: 40;
     }
 
     /* ========== GRID MODE SWIPER (Natural auto-fill 270px columns without card stretching) ========== */

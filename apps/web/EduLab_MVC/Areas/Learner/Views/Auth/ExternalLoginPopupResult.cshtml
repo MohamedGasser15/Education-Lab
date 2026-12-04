@@ -1,0 +1,179 @@
+@using System.Globalization
+@using System.Text.Json
+@model EduLab_MVC.Models.DTOs.Auth.ExternalLoginPopupResultViewModel
+@{
+    Layout = null;
+    var currentCulture = CultureInfo.CurrentUICulture.Name;
+    var isArabic = currentCulture.StartsWith("ar", StringComparison.OrdinalIgnoreCase);
+    var isSuccess = string.Equals(Model.Status, "success", StringComparison.OrdinalIgnoreCase);
+    var isCancelled = string.Equals(Model.Status, "cancelled", StringComparison.OrdinalIgnoreCase);
+
+    var eventType = isSuccess ? "auth_success" : (isCancelled ? "auth_cancelled" : "auth_error");
+    var payloadJson = JsonSerializer.Serialize(new
+    {
+        type = eventType,
+        url = isSuccess ? Model.RedirectUrl : null,
+        message = !isSuccess && !isCancelled ? Model.Message : null,
+        attempt = Model.AttemptId,
+        ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+    });
+    var targetOriginJson = JsonSerializer.Serialize(Model.TargetOrigin);
+    var redirectUrlJson = JsonSerializer.Serialize(Model.RedirectUrl);
+
+    var titleText = isSuccess
+        ? Localizer["LoginSuccessful"].Value
+        : (isCancelled ? Localizer["Cancelled"].Value : Localizer["ErrorProcessingLogin"].Value);
+    var closeText = Localizer["Close"].Value;
+    var continueText = isSuccess ? Localizer["ContinueLearning"].Value : Localizer["LoginTitle"].Value;
+}
+<!DOCTYPE html>
+<html lang="@currentCulture" dir="@(isArabic ? "rtl" : "ltr")">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@titleText · EduLab</title>
+    <style>
+        :root {
+            color-scheme: light;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --border: #e2e8f0;
+            --text: #0f172a;
+            --muted: #64748b;
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --success-bg: #dcfce7;
+            --success-fg: #15803d;
+            --warn-bg: #fef3c7;
+            --warn-fg: #b45309;
+            --error-bg: #fee2e2;
+            --error-fg: #b91c1c;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+        }
+        .card {
+            width: 100%;
+            max-width: 380px;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 1rem;
+            padding: 1.75rem;
+            text-align: center;
+            box-shadow: 0 10px 25px rgba(15, 23, 42, 0.08);
+        }
+        .icon {
+            width: 3rem;
+            height: 3rem;
+            border-radius: 9999px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.25rem;
+            font-weight: 700;
+            margin-bottom: 1rem;
+        }
+        .icon.success { background: var(--success-bg); color: var(--success-fg); }
+        .icon.cancelled { background: var(--warn-bg); color: var(--warn-fg); }
+        .icon.error { background: var(--error-bg); color: var(--error-fg); }
+        h1 { font-size: 1.125rem; margin: 0 0 0.5rem; font-weight: 700; }
+        p { font-size: 0.9rem; color: var(--muted); margin: 0 0 1.25rem; line-height: 1.5; }
+        .actions { display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap; }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0.625rem 1.25rem;
+            border-radius: 0.625rem;
+            font-size: 0.875rem;
+            font-weight: 600;
+            text-decoration: none;
+            cursor: pointer;
+            border: 1px solid transparent;
+        }
+        .btn-primary { background: var(--primary); color: #ffffff; }
+        .btn-primary:hover { background: var(--primary-hover); }
+        .btn-secondary { background: transparent; color: var(--text); border-color: var(--border); }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <main id="popupResultCard" class="card hidden" role="status" aria-live="polite">
+        <div class="icon @(isSuccess ? "success" : (isCancelled ? "cancelled" : "error"))" aria-hidden="true">
+            @(isSuccess ? "✓" : (isCancelled ? "!" : "✕"))
+        </div>
+        <h1 id="popupResultTitle">@titleText</h1>
+        <p id="popupResultMessage">
+            @(!string.IsNullOrWhiteSpace(Model.Message) ? Model.Message : titleText)
+        </p>
+        <div class="actions">
+            @if (isSuccess)
+            {
+                <a id="popupContinueBtn" href="@Model.RedirectUrl" class="btn btn-primary">@continueText</a>
+            }
+            else
+            {
+                <a id="popupReturnLoginBtn" href="@Url.Action("Login", "Auth", new { Area = "Learner" })" class="btn btn-primary">@continueText</a>
+            }
+            <button id="popupCloseBtn" type="button" class="btn btn-secondary" onclick="window.close()">@closeText</button>
+        </div>
+    </main>
+
+    <script>
+        (function () {
+            var payload = @Html.Raw(payloadJson);
+            var targetOrigin = @Html.Raw(targetOriginJson);
+            var isSuccess = @(isSuccess ? "true" : "false");
+            var redirectUrl = @Html.Raw(redirectUrlJson);
+            var notifiedParent = false;
+
+            try {
+                if (window.opener && !window.opener.closed) {
+                    window.opener.postMessage(payload, targetOrigin);
+                    notifiedParent = true;
+                }
+            } catch (e) {}
+
+            try {
+                if (typeof BroadcastChannel !== 'undefined') {
+                    var ch = new BroadcastChannel('edulab_auth');
+                    ch.postMessage(payload);
+                    ch.close();
+                    notifiedParent = true;
+                }
+            } catch (e) {}
+
+            try {
+                localStorage.setItem('edulab_auth_event', JSON.stringify(payload));
+                notifiedParent = true;
+            } catch (e) {}
+
+            try {
+                window.close();
+            } catch (e) {}
+
+            setTimeout(function () {
+                if (!window.closed) {
+                    if (isSuccess && !notifiedParent) {
+                        window.location.replace(redirectUrl);
+                        return;
+                    }
+                    var card = document.getElementById('popupResultCard');
+                    if (card) {
+                        card.classList.remove('hidden');
+                    }
+                }
+            }, 450);
+        })();
+    </script>
+</body>
+</html>

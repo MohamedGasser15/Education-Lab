@@ -16,6 +16,14 @@
         </div>
     </div>
 
+    @if (Model.LoadFailed)
+    {
+        <div id="dashboard-load-error" role="alert" class="rounded-2xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/40 px-5 py-4 flex items-center gap-3 text-red-700 dark:text-red-300">
+            <i class="fas fa-exclamation-triangle text-lg flex-shrink-0"></i>
+            <span class="text-sm font-semibold">@(string.IsNullOrWhiteSpace(Model.ErrorMessage) ? "Failed to load dashboard data from the API." : Model.ErrorMessage)</span>
+        </div>
+    }
+
     <!-- Statistics Grid -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
         <!-- Stat Card: Users -->
@@ -112,8 +120,8 @@
                         <p class="text-sm text-gray-500 font-medium mt-1">@Localizer["NewStudentRate"]</p>
                     </div>
                     <div class="flex p-1 bg-gray-100 dark:bg-gray-800/50 rounded-xl">
-                        <button id="chart-monthly" class="chart-period-btn px-4 py-1.5 text-xs font-bold rounded-lg bg-white dark:bg-gray-700 shadow-sm text-primary-600">@Localizer["Monthly"]</button>
-                        <button id="chart-yearly" class="chart-period-btn px-4 py-1.5 text-xs font-bold text-gray-500 hover:text-gray-700 transition-colors">@Localizer["Yearly"]</button>
+                        <button id="chart-monthly" class="chart-period-btn px-4 py-1.5 text-xs font-bold rounded-lg bg-white dark:bg-gray-700 shadow-sm text-primary-600 dark:text-primary-400 transition-colors">@Localizer["Monthly"]</button>
+                        <button id="chart-yearly" class="chart-period-btn px-4 py-1.5 text-xs font-bold rounded-lg text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors">@Localizer["Yearly"]</button>
                     </div>
                 </div>
                 <div class="h-[350px]">
@@ -357,12 +365,12 @@
             enrollmentChart.update();
 
             document.querySelectorAll('.chart-period-btn').forEach(btn => {
-                btn.classList.remove('bg-white', 'dark:bg-gray-700', 'shadow-sm', 'text-primary-600');
-                btn.classList.add('text-gray-500');
+                btn.classList.remove('bg-white', 'dark:bg-gray-700', 'shadow-sm', 'text-primary-600', 'dark:text-primary-400');
+                btn.classList.add('text-gray-500', 'dark:text-gray-400', 'hover:text-gray-700', 'dark:hover:text-gray-200');
             });
             const activeBtn = document.getElementById('chart-' + period);
-            activeBtn.classList.remove('text-gray-500');
-            activeBtn.classList.add('bg-white', 'dark:bg-gray-700', 'shadow-sm', 'text-primary-600');
+            activeBtn.classList.remove('text-gray-500', 'dark:text-gray-400', 'hover:text-gray-700', 'dark:hover:text-gray-200');
+            activeBtn.classList.add('bg-white', 'dark:bg-gray-700', 'shadow-sm', 'text-primary-600', 'dark:text-primary-400');
         }
 
         document.getElementById('chart-monthly').onclick = () => switchChartPeriod('monthly');

@@ -5,12 +5,12 @@
     var isAr = CultureInfo.CurrentUICulture.Name.StartsWith("ar");
 }
 
-<div class="min-h-screen bg-gray-50 dark:bg-gray-900 page-enter" dir="@(isAr ? "rtl" : "ltr")">
-    <div class="sticky top-0 z-30 bg-white/80 dark:bg-gray-800/80 backdrop-blur-lg border-b border-gray-200 dark:border-gray-700 animate-fade-in-down">
+<div class="rounded-3xl bg-gray-50/70 dark:bg-slate-900/60 border border-gray-200/70 dark:border-slate-800/80 page-enter" dir="@(isAr ? "rtl" : "ltr")">
+    <div class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-lg border-b border-gray-200 dark:border-slate-700/80 rounded-t-3xl animate-fade-in-down">
         <div class="max-w-7xl mx-auto px-4 md:px-6 py-3 flex items-center justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
                 <a href="@Url.Action("Index")" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors flex-shrink-0">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg class="w-5 h-5 rtl:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
                     </svg>
                 </a>
@@ -111,8 +111,9 @@
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">@Localizer["Price"] <span class="text-red-500">*</span></label>
-                            <input type="number" id="price" value="@Model.Price.ToString(CultureInfo.InvariantCulture)" min="0" max="999999" step="0.01" required
-                                   class="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all"
+                            <input type="number" id="price" value="@((int)Math.Round(Model.Price))" min="0" max="999999" step="1" inputmode="numeric" required
+                                   class="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-900/70 text-gray-800 dark:text-slate-100 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all"
+                                   onkeydown="if(['.',',','e','E','-','+'].includes(event.key))event.preventDefault();"
                                    oninput="validatePrice()"
                                    @(Model.Price == 0 ? "disabled" : "")>
                             <label class="flex items-center cursor-pointer mt-2">
@@ -148,9 +149,10 @@
                         </label>
                         <div id="discountSection" class="@(Model.Discount.HasValue && Model.Discount > 0 ? "" : "hidden") mt-4 pt-4 border-t border-gray-200 dark:border-gray-600">
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">@Localizer["DiscountEGP"]</label>
-                            <input type="number" id="discount" value="@(Model.Discount?.ToString(CultureInfo.InvariantCulture) ?? "")" min="0" step="0.01"
-                                   class="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-white focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all"
+                            <input type="number" id="discount" value="@(Model.Discount.HasValue && Model.Discount > 0 ? ((int)Math.Round(Model.Discount.Value)).ToString() : "")" min="0" step="1" inputmode="numeric"
+                                   class="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-900/70 text-gray-800 dark:text-slate-100 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all"
                                    placeholder="0"
+                                   onkeydown="if(['.',',','e','E','-','+'].includes(event.key))event.preventDefault();"
                                    oninput="validateDiscount()">
                             <p id="discountError" class="mt-2 text-sm text-red-600 font-medium hidden"></p>
                             <p id="priceAfterDiscount" class="mt-2 text-sm text-green-600 font-medium hidden">
@@ -296,15 +298,14 @@
         }
         const _str = @Html.Raw(_stJson);
 
-        function toInvNum(str) {
+        function toInvInt(str) {
             if (str === null || str === undefined) return '';
             return String(str)
                 .replace(/[\u0660-\u0669]/g, d => String.fromCharCode(d.charCodeAt(0) - 0x0660 + 48))
                 .replace(/[\u06F0-\u06F9]/g, d => String.fromCharCode(d.charCodeAt(0) - 0x06F0 + 48))
-                .replace(/\u066B/g, '.')
-                .replace(/\u066C/g, ',')
-                .trim();
+                .replace(/[^\d]/g, '');
         }
+        function toInvNum(str) { return toInvInt(str); }
 
         if (document.getElementById('hasDiscount').checked) {
             setTimeout(validateDiscount, 100);
@@ -417,10 +418,13 @@
         }
 
         function validatePrice() {
-            const price = document.getElementById('price').value;
+            const el = document.getElementById('price');
+            const clean = toInvInt(el.value);
+            if (el.value !== clean) el.value = clean;
+            let price = parseInt(clean, 10) || 0;
             if (price > 999999) {
                 showAlert('error', _str.priceMaxErr);
-                document.getElementById('price').value = 999999;
+                el.value = '999999';
             }
             validateDiscount();
         }
@@ -428,16 +432,18 @@
         function validateDiscount() {
             const hasDiscount = document.getElementById('hasDiscount').checked;
             const discountInput = document.getElementById('discount');
+            const cleanDisc = toInvInt(discountInput.value);
+            if (discountInput.value !== cleanDisc) discountInput.value = cleanDisc;
             const discountError = document.getElementById('discountError');
             const priceAfter = document.getElementById('priceAfterDiscount');
             const afterAmount = document.getElementById('afterDiscountAmount');
-            const price = parseFloat(toInvNum(document.getElementById('price').value));
-            const discount = parseFloat(toInvNum(discountInput.value));
+            const price = parseInt(toInvInt(document.getElementById('price').value), 10) || 0;
+            const discount = parseInt(cleanDisc, 10);
 
             discountError.classList.add('hidden');
             priceAfter.classList.add('hidden');
 
-            if (!hasDiscount || !discountInput.value) return true;
+            if (!hasDiscount || !cleanDisc) return true;
 
             if (isNaN(discount) || discount < 0) {
                 discountError.textContent = _str.discountMustBePositive;
@@ -450,7 +456,7 @@
                 return false;
             }
 
-            afterAmount.textContent = (price - discount).toFixed(2);
+            afterAmount.textContent = String(price - discount);
             priceAfter.classList.remove('hidden');
             return true;
         }
@@ -460,8 +466,8 @@
             const div = document.createElement('div');
             div.className = 'flex items-center gap-2 animate-pop-in';
             div.innerHTML = `
-                <input type="text" class="requirement-input flex-1 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-white focus:border-blue-500 transition-all text-sm" placeholder="${_str.reqPlaceholder}">
-                <button type="button" onclick="this.parentElement.remove()" class="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-lg transition-all">
+                <input type="text" class="requirement-input flex-1 px-3 py-2 rounded-xl border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-900/70 text-gray-800 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-400 focus:border-blue-500 transition-all text-sm" placeholder="${_str.reqPlaceholder}" onkeydown="if(event.key==='Enter'){event.preventDefault();addRequirement();}">
+                <button type="button" onclick="this.parentElement.remove()" aria-label="Remove requirement" class="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-lg transition-all">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                 </button>`;
             list.appendChild(div);
@@ -474,8 +480,8 @@
             const div = document.createElement('div');
             div.className = 'flex items-center gap-2 animate-pop-in';
             div.innerHTML = `
-                <input type="text" class="learning-input flex-1 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-white focus:border-blue-500 transition-all text-sm" placeholder="${_str.learnPlaceholder}">
-                <button type="button" onclick="this.parentElement.remove()" class="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-lg transition-all">
+                <input type="text" class="learning-input flex-1 px-3 py-2 rounded-xl border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-900/70 text-gray-800 dark:text-slate-100 placeholder-gray-400 dark:placeholder-slate-400 focus:border-blue-500 transition-all text-sm" placeholder="${_str.learnPlaceholder}" onkeydown="if(event.key==='Enter'){event.preventDefault();addLearning();}">
+                <button type="button" onclick="this.parentElement.remove()" aria-label="Remove learning outcome" class="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-lg transition-all">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                 </button>`;
             list.appendChild(div);

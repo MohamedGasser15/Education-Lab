@@ -493,7 +493,7 @@
 
                         <h2 class="text-lg md:text-xl font-bold text-gray-800 dark:text-white mb-4">@Localizer["CourseDescription"]</h2>
                         <div class="prose dark:prose-invert max-w-none text-gray-700 dark:text-gray-300 break-words whitespace-normal">
-                            @Html.Raw(Model.Description)
+                            @Html.Raw(EduLab_MVC.Common.HtmlSanitizerHelper.Sanitize(Model.Description))
                         </div>
                     </div>
                 </div>
@@ -1376,6 +1376,19 @@
             const visibleRatings = sortedRatings.slice(0, initialCount);
             const hiddenRatings = sortedRatings.slice(initialCount);
 
+            const escapeHtml = (str) => String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+            const safeUrl = (u) => {
+                const s = String(u ?? '').trim();
+                if (!s) return '@Url.Content("~/img/User Logo.png")';
+                if (s.startsWith('/') || s.startsWith('http://') || s.startsWith('https://')) return escapeHtml(s);
+                return '@Url.Content("~/img/User Logo.png")';
+            };
+
             const renderReview = (rating) => {
                 const starIcons = Array.from({length: 5}, (_, i) =>
                     i < rating.value ?
@@ -1384,7 +1397,7 @@
                 ).join('');
 
                 // Resolve the user's profile image
-                const apiBase = '@Configuration["ApiBaseUrl"]'.replace(/\/+$/, '');
+                const apiBase = '@Configuration["ApiBaseUrl"]'.replace(/\/api\/?$/i, '').replace(/\/+$/, '');
                 let userImage = rating.userProfileImage;
                 if (userImage && !userImage.startsWith('http')) {
                     userImage = apiBase + userImage;
@@ -1393,12 +1406,15 @@
                     userImage = '@Url.Content("~/img/User Logo.png")';
                 }
 
-                const timeAgo = formatDate(rating.createdAt);
-                const commentText = rating.comment || 'لم يضيف المستخدم تعليقاً';
+                const timeAgo = escapeHtml(formatDate(rating.createdAt));
+                const safeUserName = escapeHtml(rating.userName || '');
+                const commentText = escapeHtml(rating.comment || 'لم يضيف المستخدم تعليقاً');
+                const safeImg = safeUrl(userImage);
+                const safeRatingId = escapeHtml(rating.id);
                 const isOwnReview = @(isLoggedIn ? "true" : "false") && rating.userId === currentUserId;
                 const reportReviewBtn = !isOwnReview
                     ? `<button type="button" class="report-review-btn ms-auto text-gray-300 hover:text-rose-500 transition-colors cursor-pointer"
-                               data-report-type="@SD.ReportTypeReview" data-report-target="${rating.id}" data-report-label="${rating.userName}"
+                               data-report-type="@SD.ReportTypeReview" data-report-target="${safeRatingId}" data-report-label="${safeUserName}"
                                title="@Html.Raw(Json.Serialize(Localizer["ReportContent"].Value))">
                         <i class="fas fa-flag text-xs"></i>
                        </button>`
@@ -1407,9 +1423,9 @@
                 return `
                     <div class="border-b border-gray-200 dark:border-gray-700 pb-6 last:border-b-0">
                         <div class="flex items-center gap-3.5 mb-3">
-                            <img src="${userImage}" alt="${rating.userName}" class="w-10 h-10 rounded-full object-cover shrink-0">
+                            <img src="${safeImg}" alt="${safeUserName}" class="w-10 h-10 rounded-full object-cover shrink-0">
                             <div>
-                                <h4 class="font-medium text-gray-800 dark:text-white">${rating.userName}</h4>
+                                <h4 class="font-medium text-gray-800 dark:text-white">${safeUserName}</h4>
                                 <div class="flex items-center gap-2 mt-0.5">
                                     <div class="flex items-center gap-0.5">
                                         ${starIcons}

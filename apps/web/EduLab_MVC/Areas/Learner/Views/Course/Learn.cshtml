@@ -334,7 +334,7 @@
 </style>
 
 <!-- Main course watching page in a Udemy-style layout -->
-<div class="bg-gray-50 dark:bg-gray-955 h-screen flex flex-col overflow-hidden learn-page-root">
+<div class="bg-gray-50 dark:bg-gray-950 h-screen flex flex-col overflow-hidden learn-page-root">
 
     <!-- 1. Top title and progress bar (Header) -->
     <header class="bg-gray-900 text-white py-4 px-6 fixed top-0 left-0 right-0 z-40 flex items-center justify-between border-b border-gray-800 shadow-md">
@@ -423,7 +423,7 @@
                     <!-- Custom professional control bar -->
                     <div class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent p-4 opacity-0 transition-opacity duration-300 flex flex-col gap-2 z-10" id="video-controls">
                         <!-- Visible, draggable progress bar -->
-                        <div class="w-full bg-gray-750/60 h-1.5 rounded-full cursor-pointer mb-2 progress-bar-draggable" id="progress-container" dir="ltr">
+                        <div class="w-full bg-gray-700/60 h-1.5 rounded-full cursor-pointer mb-2 progress-bar-draggable" id="progress-container" dir="ltr">
                             <div class="bg-blue-500 h-full rounded-full relative transition-all duration-100" style="width: 0%" id="video-progress">
                                 <div class="progress-thumb" id="progress-thumb"></div>
                             </div>
@@ -463,7 +463,7 @@ else
                                     <button id="mute-button" class="hover:text-blue-400 p-1.5 rounded transition-all">
                                         <i class="fas fa-volume-up text-lg"></i>
                                     </button>
-                                    <div class="w-0 group-hover/volume:w-16 h-1 bg-gray-750 rounded-full cursor-pointer transition-all duration-200 overflow-hidden relative" id="volume-container" dir="ltr">
+                                    <div class="w-0 group-hover/volume:w-16 h-1 bg-gray-700 rounded-full cursor-pointer transition-all duration-200 overflow-hidden relative" id="volume-container" dir="ltr">
                                         <div class="bg-blue-500 h-full" id="volume-level" style="width: 80%"></div>
                                     </div>
                                 </div>
@@ -478,7 +478,7 @@ else
                                     <button id="playback-speed" class="px-2.5 py-1 rounded bg-gray-800 hover:bg-gray-700 text-xs font-bold transition-all">
                                         1.0x
                                     </button>
-                                    <div id="speed-options" class="absolute bottom-full mb-2 right-0 bg-gray-900 border border-gray-850 rounded-xl p-1.5 hidden shadow-xl z-20 min-w-[80px]">
+                                    <div id="speed-options" class="absolute bottom-full mb-2 right-0 bg-gray-900 border border-gray-800 rounded-xl p-1.5 hidden shadow-xl z-20 min-w-[80px]">
                                         <button class="block w-full text-start px-3 py-1.5 text-xs hover:bg-gray-800 rounded speed-option" data-speed="0.5">0.5x</button>
                                         <button class="block w-full text-start px-3 py-1.5 text-xs hover:bg-gray-800 rounded speed-option" data-speed="0.75">0.75x</button>
                                         <button class="block w-full text-start px-3 py-1.5 text-xs hover:bg-blue-600 hover:text-white rounded speed-option font-bold bg-blue-600/10 text-blue-400" data-speed="1">1.0x</button>
@@ -537,7 +537,7 @@ else
                 <div class="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200/80 dark:border-gray-800 shadow-sm p-6 hidden" id="lecture-info-container">
 
                     <!-- Tabs header -->
-                    <div class="border-b border-gray-200 dark:border-gray-850 mb-6 overflow-x-auto">
+                    <div class="border-b border-gray-200 dark:border-gray-800 mb-6 overflow-x-auto">
                         <nav class="flex space-x-8 @(isArabic ? "space-x-reverse" : "") pb-px min-w-[400px]" aria-label="@Localizer["Tabs"]">
                             <button data-tab="overview" class="tab-btn active text-blue-600 dark:text-blue-400 pb-4 font-bold text-sm flex items-center gap-2 transition-all">
                                 <i class="fas fa-info-circle"></i> @Localizer["Overview"]
@@ -604,7 +604,7 @@ else
 
                         <!-- Description -->
                         <div class="text-sm text-gray-600 dark:text-gray-400 leading-relaxed">
-                            @Html.Raw(Model.Description)
+                            @Html.Raw(EduLab_MVC.Common.HtmlSanitizerHelper.Sanitize(Model.Description))
                         </div>
 
                         <!-- Instructor -->
@@ -1390,12 +1390,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
         if (resources && resources.length > 0) {
             resourcesList.innerHTML = resources.map(resource => `
-                <div class="flex justify-between items-center p-3.5 bg-white dark:bg-gray-900 border border-gray-150 dark:border-gray-800/80 rounded-xl hover:shadow-sm transition-all">
+                <div class="flex justify-between items-center p-3.5 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800/80 rounded-xl hover:shadow-sm transition-all">
                     <div class="flex items-center min-w-0">
-                        <i class="fas fa-file-${getFileIcon(resource.fileType)} text-${getFileColor(resource.fileType)}-500 text-lg @(isArabic ? "ml-3" : "mr-3") shrink-0"></i>
-                        <span class="text-sm font-bold text-gray-700 dark:text-gray-300 truncate">${resource.fileName}</span>
+                        <i class="fas fa-file-${escapeHtml(getFileIcon(resource.fileType))} text-${escapeHtml(getFileColor(resource.fileType))}-500 text-lg @(isArabic ? "ml-3" : "mr-3") shrink-0"></i>
+                        <span class="text-sm font-bold text-gray-700 dark:text-gray-300 truncate">${escapeHtml(resource.fileName)}</span>
                     </div>
-                    <a href="${resource.fileUrl}" target="_blank" rel="noopener noreferrer" class="text-blue-500 hover:text-blue-600 transition-all p-1.5 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-lg">
+                    <a href="/Learner/Course/DownloadResource/${Number(resource.id) || 0}" target="_blank" rel="noopener noreferrer" class="text-blue-500 hover:text-blue-600 transition-all p-1.5 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-lg">
                         <i class="fas fa-download"></i>
                     </a>
                 </div>
@@ -2419,7 +2419,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             ${existingRating.value}/5
                         </p>
                         ${existingRating.comment ? `
-                            <div class="mt-3 p-3 bg-white dark:bg-gray-905 rounded-lg border border-blue-100 dark:border-gray-800 text-xs text-gray-700 dark:text-gray-300">
+                            <div class="mt-3 p-3 bg-white dark:bg-gray-900 rounded-lg border border-blue-100 dark:border-gray-800 text-xs text-gray-700 dark:text-gray-300">
                                 "${existingRating.comment}"
                             </div>
                         ` : ''}
@@ -2457,7 +2457,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             @Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(Localizer["YourCommentLabel"].Value))
                         </label>
                         <textarea name="Comment" id="edit-comment" rows="2"
-                              class="w-full px-3 py-2 border border-gray-200 dark:border-gray-800 rounded-lg bg-white dark:bg-gray-905 text-xs text-gray-800 dark:text-white focus:ring-2 focus:ring-blue-500 resize-none">${existingRating.comment || ''}</textarea>
+                              class="w-full px-3 py-2 border border-gray-200 dark:border-gray-800 rounded-lg bg-white dark:bg-gray-900 text-xs text-gray-800 dark:text-white focus:ring-2 focus:ring-blue-500 resize-none">${existingRating.comment || ''}</textarea>
                     </div>
 
                     <div class="flex gap-2">
@@ -2691,7 +2691,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             </div>
                             <input type="hidden" name="Value" id="modal-rating-value" required />
                             <textarea name="Comment" rows="2" 
-                                class="w-full px-3 py-2 border border-gray-200 dark:border-gray-850 rounded-xl bg-white dark:bg-gray-905 text-sm text-gray-800 dark:text-white resize-none"
+                                class="w-full px-3 py-2 border border-gray-200 dark:border-gray-800 rounded-xl bg-white dark:bg-gray-900 text-sm text-gray-800 dark:text-white resize-none"
                                 placeholder="@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(Localizer["CommentOptional"].Value))"></textarea>
                             <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl font-bold text-sm shadow-md">
                                 @Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(Localizer["SubmitRating"].Value))
@@ -2774,11 +2774,27 @@ function loadLectureComments(lectureId) {
             if (empty) empty.classList.add('hidden');
             if (count) count.textContent = comments.length;
             
+            function escapeHtml(str) {
+                return String(str ?? '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+            }
+            function safeUrl(u) {
+                var s = String(u ?? '').trim();
+                if (s.startsWith('/') || s.startsWith('http://') || s.startsWith('https://')) return escapeHtml(s);
+                return '';
+            }
             function renderComment(c, isReply) {
-                var initials = c.userName ? c.userName.charAt(0) : @Html.Raw(Json.Serialize(Localizer["UserInitial"].Value));
-                var avatarHtml = c.userProfileImage
-                    ? '<img src="' + c.userProfileImage + '" class="w-full h-full object-cover">'
+                var safeName = escapeHtml(c.userName || @Html.Raw(Json.Serialize(Localizer["DefaultUserName"].Value)));
+                var initials = escapeHtml(c.userName ? c.userName.charAt(0) : @Html.Raw(Json.Serialize(Localizer["UserInitial"].Value)));
+                var safeImg = safeUrl(c.userProfileImage);
+                var avatarHtml = safeImg
+                    ? '<img src="' + safeImg + '" class="w-full h-full object-cover">'
                     : '<span class="text-xs font-bold">' + initials + '</span>';
+                var safeId = Number(c.id) || 0;
                 var isOwner = c.userId === currentUserId;
                 var repliesHtml = '';
                 if (c.replies && c.replies.length > 0) {
@@ -2787,32 +2803,32 @@ function loadLectureComments(lectureId) {
                     '</div>';
                 }
                 var badgeHtml = c.isInstructorReply
-                    ? '<span class="text-[9px] font-bold text-blue-600 bg-blue-50 dark:bg-blue-950 px-2 py-0.5 rounded-full mr-2">' + @Html.Raw(Json.Serialize(Localizer["InstructorBadge"].Value)) + '</span>'
+                    ? '<span class="text-[9px] font-bold text-blue-600 bg-blue-50 dark:bg-blue-950 px-2 py-0.5 rounded-full mr-2">' + escapeHtml(@Html.Raw(Json.Serialize(Localizer["InstructorBadge"].Value))) + '</span>'
                     : '';
                 var actionsHtml = '<div class="flex items-center gap-3 mt-2 text-xs font-bold text-gray-500">' +
-                    '<button onclick="showReplyInput(' + c.id + ')" class="text-blue-500 hover:underline flex items-center gap-1"><i class="fas fa-reply"></i> ' + @Html.Raw(Json.Serialize(Localizer["ReplyAction"].Value)) + '</button>' +
-                    (isOwner ? '<button onclick="deleteComment(' + c.id + ', this)" class="text-red-500 hover:underline flex items-center gap-1"><i class="fas fa-trash-alt"></i> ' + @Html.Raw(Json.Serialize(Localizer["DeleteAction"].Value)) + '</button>' : '') +
+                    '<button onclick="showReplyInput(' + safeId + ')" class="text-blue-500 hover:underline flex items-center gap-1"><i class="fas fa-reply"></i> ' + escapeHtml(@Html.Raw(Json.Serialize(Localizer["ReplyAction"].Value))) + '</button>' +
+                    (isOwner ? '<button onclick="deleteComment(' + safeId + ', this)" class="text-red-500 hover:underline flex items-center gap-1"><i class="fas fa-trash-alt"></i> ' + escapeHtml(@Html.Raw(Json.Serialize(Localizer["DeleteAction"].Value))) + '</button>' : '') +
                 '</div>' +
-                '<div id="replyInput-' + c.id + '" class="hidden mt-3 flex gap-2">' +
-                    '<textarea rows="1" placeholder="' + @Html.Raw(Json.Serialize(Localizer["WriteReplyPlaceholder"].Value)) + '" class="flex-1 px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 text-xs text-gray-800 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none resize-none"></textarea>' +
-                    '<button onclick="sendReplyInline(' + c.id + ')" class="px-3.5 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 transition-all shrink-0"><i class="fas fa-paper-plane"></i></button>' +
+                '<div id="replyInput-' + safeId + '" class="hidden mt-3 flex gap-2">' +
+                    '<textarea rows="1" placeholder="' + escapeHtml(@Html.Raw(Json.Serialize(Localizer["WriteReplyPlaceholder"].Value))) + '" class="flex-1 px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 text-xs text-gray-800 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none resize-none"></textarea>' +
+                    '<button onclick="sendReplyInline(' + safeId + ')" class="px-3.5 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 transition-all shrink-0"><i class="fas fa-paper-plane"></i></button>' +
                 '</div>';
                 var reportCommentBtn = isOwner ? '' : '<button type="button" class="report-comment-btn text-gray-300 hover:text-rose-500 transition-colors cursor-pointer ms-auto" ' +
-                    'data-report-type="@SD.ReportTypeComment" data-report-target="' + c.id + '" data-report-label="' + (c.userName || '') + '" ' +
-                    'title="' + @Html.Raw(Json.Serialize(Localizer["ReportContent"].Value)) + '">' +
+                    'data-report-type="@SD.ReportTypeComment" data-report-target="' + safeId + '" data-report-label="' + escapeHtml(c.userName || '') + '" ' +
+                    'title="' + escapeHtml(@Html.Raw(Json.Serialize(Localizer["ReportContent"].Value))) + '">' +
                     '<i class="fas fa-flag text-xs"></i>' +
                 '</button>';
                 
-                return '<div class="flex gap-3 p-3.5 rounded-xl border border-gray-100 dark:border-gray-800 ' + (isReply ? 'bg-blue-50/20 dark:bg-blue-955/10' : 'bg-gray-50/50 dark:bg-gray-900/30') + ' comment-item" data-id="' + c.id + '">' +
+                return '<div class="flex gap-3 p-3.5 rounded-xl border border-gray-100 dark:border-gray-800 ' + (isReply ? 'bg-blue-50/20 dark:bg-blue-955/10' : 'bg-gray-50/50 dark:bg-gray-900/30') + ' comment-item" data-id="' + safeId + '">' +
                     '<div class="w-8 h-8 rounded-full bg-blue-105 dark:bg-blue-900/30 flex items-center justify-center text-blue-600 dark:text-blue-400 overflow-hidden shrink-0">' + avatarHtml + '</div>' +
                     '<div class="flex-1 min-w-0">' +
                         '<div class="flex items-center gap-2 mb-1.5">' +
-                            '<span class="text-xs font-bold text-gray-850 dark:text-gray-200">' + (c.userName || @Html.Raw(Json.Serialize(Localizer["DefaultUserName"].Value))) + '</span>' +
+                            '<span class="text-xs font-bold text-gray-800 dark:text-gray-200">' + safeName + '</span>' +
                             badgeHtml +
-                            '<span class="text-[10px] text-gray-400">' + (c.timeAgo || '') + '</span>' +
+                            '<span class="text-[10px] text-gray-400">' + escapeHtml(c.timeAgo || '') + '</span>' +
                             reportCommentBtn +
                         '</div>' +
-                        '<p class="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">' + c.content + '</p>' +
+                        '<p class="text-xs text-gray-600 dark:text-gray-300 leading-relaxed">' + escapeHtml(c.content) + '</p>' +
                         actionsHtml +
                         repliesHtml +
                     '</div>' +

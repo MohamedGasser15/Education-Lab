@@ -1,5 +1,5 @@
 ﻿// Sidebar Toggle
-document.getElementById('toggle-sidebar').addEventListener('click', function () {
+document.getElementById('toggle-sidebar')?.addEventListener('click', function () {
     const sidebar = document.getElementById('sidebar');
     const icon = this.querySelector('i');
 
@@ -20,7 +20,7 @@ document.getElementById('toggle-sidebar').addEventListener('click', function () 
 });
 
 // Mobile Menu Toggle
-document.getElementById('mobile-menu-button').addEventListener('click', function () {
+document.getElementById('mobile-menu-button')?.addEventListener('click', function () {
     document.getElementById('sidebar').classList.toggle('hidden');
 });
 
@@ -37,16 +37,7 @@ document.addEventListener('click', function (event) {
     }
 });
 
-// Theme Toggle
-document.getElementById('theme-toggle').addEventListener('click', function () {
-    document.documentElement.classList.toggle('dark');
-    localStorage.setItem('theme', document.documentElement.classList.contains('dark') ? 'dark' : 'light');
-});
-
-// Check for saved theme preference
-if (localStorage.getItem('theme') === 'dark' || (!localStorage.getItem('theme') && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-    document.documentElement.classList.add('dark');
-}
+// Theme toggling and initialization are handled by ~/js/theme-init.js and layout bindings.
 
 // Check for saved sidebar state
 if (localStorage.getItem('sidebarCollapsed') === 'true') {
@@ -78,8 +69,9 @@ document.querySelectorAll('.sidebar-group-content a').forEach(link => {
 
 // Handle window resize
 window.addEventListener('resize', function () {
-    if (window.innerWidth > 768) {
-        document.getElementById('sidebar').classList.remove('hidden');
+    const sidebar = document.getElementById('sidebar');
+    if (sidebar && window.innerWidth > 768) {
+        sidebar.classList.remove('hidden');
     }
 });
 document.addEventListener('DOMContentLoaded', function () {
@@ -88,26 +80,34 @@ document.addEventListener('DOMContentLoaded', function () {
     const notificationBadge = document.getElementById('notification-badge');
     const markAllReadButton = document.getElementById('mark-all-read');
 
+    if (!notificationsButton || !notificationsDropdown) {
+        return;
+    }
+
     // Toggle dropdown visibility
     notificationsButton.addEventListener('click', function (e) {
         e.stopPropagation();
         notificationsDropdown.classList.toggle('hidden');
 
         // Hide badge when dropdown is opened
-        if (!notificationsDropdown.classList.contains('hidden')) {
+        if (notificationBadge && !notificationsDropdown.classList.contains('hidden')) {
             notificationBadge.classList.add('hidden');
         }
     });
 
     // Mark all as read
-    markAllReadButton.addEventListener('click', function (e) {
-        e.stopPropagation();
-        // Remove unread styles from all notifications
-        document.querySelectorAll('.bg-blue-50').forEach(el => {
-            el.classList.remove('bg-blue-50', 'dark:bg-gray-700/50');
+    if (markAllReadButton) {
+        markAllReadButton.addEventListener('click', function (e) {
+            e.stopPropagation();
+            // Remove unread styles from all notifications
+            document.querySelectorAll('.bg-blue-50').forEach(el => {
+                el.classList.remove('bg-blue-50', 'dark:bg-gray-700/50');
+            });
+            if (notificationBadge) {
+                notificationBadge.classList.add('hidden');
+            }
         });
-        notificationBadge.classList.add('hidden');
-    });
+    }
 
     // Close dropdown when clicking outside
     document.addEventListener('click', function () {
