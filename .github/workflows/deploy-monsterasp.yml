@@ -125,18 +125,31 @@ jobs:
           }
 
           # Prevent duplicate automatic deployments of the same commit SHA
+          # Only a run whose deploy-production job succeeded AND executed live post-deploy verification counts as a prior live deployment.
           if ($env:EVENT_NAME -eq "workflow_run") {
-            $priorDeploy = $runs.workflow_runs | Where-Object {
+            $candidateDeploys = $runs.workflow_runs | Where-Object {
               $_.name -eq "Deploy to MonsterASP" -and
               $_.id -ne [long]"${{ github.run_id }}" -and
               $_.status -eq "completed" -and
               $_.conclusion -eq "success"
-            } | Select-Object -First 1
+            }
 
-            if ($priorDeploy) {
-              Write-Output "Commit $targetSha was already deployed successfully (Run $($priorDeploy.id)). Skipping duplicate deployment."
-              "should_deploy=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-              exit 0
+            foreach ($cand in $candidateDeploys) {
+              $candJobs = Invoke-RestMethod -Uri "https://api.github.com/repos/${{ github.repository }}/actions/runs/$($cand.id)/jobs" -Headers $headers
+              $deployJob = $candJobs.jobs | Where-Object { $_.name -eq "Production Gate, Sequential Deploy & Smoke Verify" } | Select-Object -First 1
+              if ($deployJob -and $deployJob.conclusion -eq "success") {
+                $liveVerifiedStep = $deployJob.steps | Where-Object {
+                  ($_.name -eq "Verify API health and public read-only endpoint before deploying MVC" -or
+                   $_.name -eq "Verify MVC post-deployment smoke check") -and
+                  $_.conclusion -eq "success"
+                } | Select-Object -First 1
+
+                if ($liveVerifiedStep) {
+                  Write-Output "Commit $targetSha was already live-deployed successfully (Run $($cand.id)). Skipping duplicate deployment."
+                  "should_deploy=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+                  exit 0
+                }
+              }
             }
           }
 
@@ -287,12 +300,12 @@ jobs:
           $msdeploy = "C:\Program Files\IIS\Microsoft Web Deploy V3\msdeploy.exe"
           $args = @(
             "-verb:sync",
-            "-source:dirPath=`"$PWD\deploy\publish\api`"",
-            "-dest:dirPath=`"site84118`",ComputerName=`"$env:DEPLOY_URL`",UserName=`"$env:DEPLOY_USER`",Password=`"$env:DEPLOY_PASS`",AuthType=`"Basic`"",
-            "-skip:objectName=dirPath,absolutePath=`".*\\wwwroot\\(Images|Videos|Resources|cvs|uploads).*`"",
-            "-skip:objectName=dirPath,absolutePath=`".*\\App_Data.*`"",
-            "-skip:objectName=filePath,absolutePath=`".*\\appsettings.*\.json$`"",
-            "-skip:objectName=filePath,absolutePath=`".*\\firebase.*\.json$`""
+            "-source:dirPath=$PWD\deploy\publish\api",
+            "-dest:dirPath=site84118,ComputerName=$env:DEPLOY_URL,UserName=$env:DEPLOY_USER,Password=$env:DEPLOY_PASS,AuthType=Basic",
+            "-skip:objectName=dirPath,absolutePath=.*\\wwwroot\\(Images|Videos|Resources|cvs|uploads).*",
+            "-skip:objectName=dirPath,absolutePath=.*\\App_Data.*",
+            "-skip:objectName=filePath,absolutePath=.*\\appsettings.*\.json$",
+            "-skip:objectName=filePath,absolutePath=.*\\firebase.*\.json$"
           )
           if ($env:IS_DRY_RUN -eq "true") {
             Write-Output "Running API MSDeploy in -whatif dry-run mode (no AppOffline, no server changes)."
@@ -353,11 +366,11 @@ jobs:
           $msdeploy = "C:\Program Files\IIS\Microsoft Web Deploy V3\msdeploy.exe"
           $args = @(
             "-verb:sync",
-            "-source:dirPath=`"$PWD\deploy\publish\mvc`"",
-            "-dest:dirPath=`"site81019`",ComputerName=`"$env:DEPLOY_URL`",UserName=`"$env:DEPLOY_USER`",Password=`"$env:DEPLOY_PASS`",AuthType=`"Basic`"",
-            "-skip:objectName=dirPath,absolutePath=`".*\\App_Data.*`"",
-            "-skip:objectName=dirPath,absolutePath=`".*\\wwwroot\\uploads.*`"",
-            "-skip:objectName=filePath,absolutePath=`".*\\appsettings.*\.json$`""
+            "-source:dirPath=$PWD\deploy\publish\mvc",
+            "-dest:dirPath=site81019,ComputerName=$env:DEPLOY_URL,UserName=$env:DEPLOY_USER,Password=$env:DEPLOY_PASS,AuthType=Basic",
+            "-skip:objectName=dirPath,absolutePath=.*\\App_Data.*",
+            "-skip:objectName=dirPath,absolutePath=.*\\wwwroot\\uploads.*",
+            "-skip:objectName=filePath,absolutePath=.*\\appsettings.*\.json$"
           )
           if ($env:IS_DRY_RUN -eq "true") {
             Write-Output "Running MVC MSDeploy in -whatif dry-run mode (no AppOffline, no server changes)."
