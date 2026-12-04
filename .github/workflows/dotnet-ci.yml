@@ -1,0 +1,104 @@
+name: .NET CI
+
+on:
+  push:
+    branches: [development, main]
+    paths:
+      - 'apps/api/**'
+      - 'apps/web/**'
+      - 'apps/shared/**'
+      - 'global.json'
+      - 'EduLab Project.sln'
+      - '.github/workflows/dotnet-ci.yml'
+  pull_request:
+    branches: [development, main]
+    paths:
+      - 'apps/api/**'
+      - 'apps/web/**'
+      - 'apps/shared/**'
+      - 'global.json'
+      - 'EduLab Project.sln'
+      - '.github/workflows/dotnet-ci.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dotnet-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build, Test & Package (.NET 10)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Start SQL Server LocalDB
+        run: |
+          sqllocaldb info mssqllocaldb
+          sqllocaldb start mssqllocaldb
+
+      - name: Restore dependencies
+        run: dotnet restore "EduLab Project.sln" --nologo
+
+      - name: Build solution (Release)
+        run: dotnet build "EduLab Project.sln" -c Release --no-incremental --no-restore --nologo
+
+      - name: NuGet vulnerability audit (direct and transitive)
+        run: |
+          $audit = dotnet list "EduLab Project.sln" package --vulnerable --include-transitive 2>&1 | Out-String
+          Write-Output $audit
+          if ($audit -match "has the following vulnerable packages") {
+            Write-Error "Known vulnerable NuGet packages detected."
+            exit 1
+          }
+
+      - name: Run full .NET test suite (including LocalDB & HTTP integration tests)
+        run: dotnet test "EduLab Project.sln" -c Release --no-build --nologo --logger "trx;LogFileName=edulab-tests.trx" --results-directory TestResults
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dotnet-test-results
+          path: TestResults/*.trx
+
+      - name: Check EF Core pending model changes
+        run: |
+          dotnet tool install --global dotnet-ef --version 10.0.15
+          dotnet ef migrations has-pending-model-changes `
+            --project apps/api/EduLab_Infrastructure/EduLab_Infrastructure.csproj `
+            --startup-project apps/api/EduLab_API/EduLab_API.csproj `
+            -c Release --no-build
+
+      - name: Publish sanitized API & MVC Release artifacts
+        run: |
+          dotnet publish apps/api/EduLab_API/EduLab_API.csproj -c Release -o publish/api --nologo
+          dotnet publish apps/web/EduLab_MVC/EduLab_MVC.csproj -c Release -o publish/mvc --nologo
+          Remove-Item -Path publish/api/appsettings.Development.json, publish/mvc/appsettings.Development.json -Force -ErrorAction SilentlyContinue
+          Remove-Item -Path publish/mvc/App_Data -Recurse -Force -ErrorAction SilentlyContinue
+
+      - name: Scan published artifacts for leaked secrets or forbidden files
+        run: |
+          $forbidden = Get-ChildItem -Path publish -Recurse -File | Where-Object {
+            $_.Name -match "\.pubxml\.user$|firebase.*key.*\.json$|\.env$|\.pfx$|\.jks$|\.keystore$" -or
+            $_.FullName -match "[\\/]App_Data[\\/]"
+          }
+          if ($forbidden) {
+            $forbidden | ForEach-Object { Write-Error "Forbidden file in publish output: $($_.FullName)" }
+            exit 1
+          }
+          $hits = Select-String -Path (Get-ChildItem -Path publish -Recurse -File -Include *.json,*.xml,*.config).FullName `
+            -Pattern "sk_live_|sk_test_[0-9a-zA-Z]{16,}|whsec_[0-9a-zA-Z]{16,}|AIza[0-9A-Za-z\-_]{35}|-----BEGIN .* PRIVATE KEY-----" `
+            -ErrorAction SilentlyContinue
+          if ($hits) {
+            Write-Error "Potential secret pattern detected in publish artifacts ($($hits.Count) hit(s))."
+            exit 1
+          }

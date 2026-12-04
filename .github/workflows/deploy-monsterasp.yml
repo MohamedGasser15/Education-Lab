@@ -1,0 +1,172 @@
+name: Deploy to MonsterASP
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Deployment target (both, api, or mvc)
+        required: true
+        default: both
+        type: choice
+        options:
+          - both
+          - api
+          - mvc
+      confirm_migrations:
+        description: Type APPLY_MIGRATIONS to execute EF Core migrations; otherwise only an idempotent SQL script artifact is generated
+        required: false
+        default: SCRIPT_ONLY
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-monsterasp-production
+  cancel-in-progress: false
+
+jobs:
+  package-release:
+    name: Build, Test & Sanitize Release Artifacts
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore, build, and test
+        run: |
+          dotnet restore "EduLab Project.sln" --nologo
+          dotnet build "EduLab Project.sln" -c Release --no-incremental --no-restore --nologo
+          dotnet test "EduLab Project.sln" -c Release --no-build --nologo
+
+      - name: Publish sanitized API & MVC artifacts
+        run: |
+          dotnet publish apps/api/EduLab_API/EduLab_API.csproj -c Release -o publish/api --nologo
+          dotnet publish apps/web/EduLab_MVC/EduLab_MVC.csproj -c Release -o publish/mvc --nologo
+          Remove-Item -Path publish/api/appsettings.Development.json, publish/mvc/appsettings.Development.json -Force -ErrorAction SilentlyContinue
+          Remove-Item -Path publish/mvc/App_Data -Recurse -Force -ErrorAction SilentlyContinue
+
+      - name: Scan release artifacts for secrets
+        run: |
+          $hits = Select-String -Path (Get-ChildItem -Path publish -Recurse -File -Include *.json,*.xml,*.config).FullName `
+            -Pattern "sk_live_|sk_test_[0-9a-zA-Z]{16,}|whsec_[0-9a-zA-Z]{16,}|AIza[0-9A-Za-z\-_]{35}|-----BEGIN .* PRIVATE KEY-----" `
+            -ErrorAction SilentlyContinue
+          if ($hits) {
+            Write-Error "Secret pattern detected in release artifacts."
+            exit 1
+          }
+
+      - name: Upload sanitized API artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: edulab-api-release
+          path: publish/api
+
+      - name: Upload sanitized MVC artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: edulab-mvc-release
+          path: publish/mvc
+
+  verify-migrations:
+    name: Migration Gate
+    runs-on: windows-latest
+    needs: package-release
+    environment: production
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Generate idempotent EF Core migration SQL script
+        run: |
+          dotnet tool install --global dotnet-ef --version 10.0.15
+          New-Item -ItemType Directory -Path artifacts -Force | Out-Null
+          dotnet ef migrations script --idempotent `
+            --project apps/api/EduLab_Infrastructure/EduLab_Infrastructure.csproj `
+            --startup-project apps/api/EduLab_API/EduLab_API.csproj `
+            --output artifacts/edulab-migrations.sql
+
+      - name: Upload migration SQL script
+        uses: actions/upload-artifact@v4
+        with:
+          name: edulab-migration-script
+          path: artifacts/edulab-migrations.sql
+
+      - name: Apply migrations only when explicitly confirmed
+        if: ${{ github.event.inputs.confirm_migrations == 'APPLY_MIGRATIONS' }}
+        env:
+          ConnectionStrings__DefaultConnectionString: ${{ secrets.PRODUCTION_SQL_CONNECTION_STRING }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:ConnectionStrings__DefaultConnectionString)) {
+            Write-Error "PRODUCTION_SQL_CONNECTION_STRING secret is required when confirm_migrations=APPLY_MIGRATIONS."
+            exit 1
+          }
+          dotnet ef database update `
+            --project apps/api/EduLab_Infrastructure/EduLab_Infrastructure.csproj `
+            --startup-project apps/api/EduLab_API/EduLab_API.csproj
+
+  deploy-api:
+    name: Deploy API (MonsterASP)
+    runs-on: windows-latest
+    needs: verify-migrations
+    environment: production
+    if: ${{ github.event.inputs.target == 'both' || github.event.inputs.target == 'api' }}
+    steps:
+      - name: Download API artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: edulab-api-release
+          path: deploy/api
+
+      - name: Deploy API via Web Deploy (preserving media & production config)
+        env:
+          DEPLOY_URL: ${{ secrets.MONSTERASP_API_PUBLISH_URL }}
+          DEPLOY_USER: ${{ secrets.MONSTERASP_API_USERNAME }}
+          DEPLOY_PASS: ${{ secrets.MONSTERASP_API_PASSWORD }}
+        run: |
+          $msdeploy = "C:\Program Files\IIS\Microsoft Web Deploy V3\msdeploy.exe"
+          & $msdeploy `
+            -verb:sync `
+            -source:dirPath="$PWD\deploy\api" `
+            -dest:dirPath="site84118",ComputerName="$env:DEPLOY_URL",UserName="$env:DEPLOY_USER",Password="$env:DEPLOY_PASS",AuthType="Basic" `
+            -enableRule:AppOffline `
+            -skip:objectName=dirPath,absolutePath=".*\\wwwroot\\(Images|Videos|Resources).*" `
+            -skip:objectName=filePath,absolutePath=".*\\appsettings\.Production\.json$"
+
+  deploy-mvc:
+    name: Deploy MVC (MonsterASP)
+    runs-on: windows-latest
+    needs: verify-migrations
+    environment: production
+    if: ${{ github.event.inputs.target == 'both' || github.event.inputs.target == 'mvc' }}
+    steps:
+      - name: Download MVC artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: edulab-mvc-release
+          path: deploy/mvc
+
+      - name: Deploy MVC via Web Deploy (preserving Data Protection keys & production config)
+        env:
+          DEPLOY_URL: ${{ secrets.MONSTERASP_MVC_PUBLISH_URL }}
+          DEPLOY_USER: ${{ secrets.MONSTERASP_MVC_USERNAME }}
+          DEPLOY_PASS: ${{ secrets.MONSTERASP_MVC_PASSWORD }}
+        run: |
+          $msdeploy = "C:\Program Files\IIS\Microsoft Web Deploy V3\msdeploy.exe"
+          & $msdeploy `
+            -verb:sync `
+            -source:dirPath="$PWD\deploy\mvc" `
+            -dest:dirPath="site81019",ComputerName="$env:DEPLOY_URL",UserName="$env:DEPLOY_USER",Password="$env:DEPLOY_PASS",AuthType="Basic" `
+            -enableRule:AppOffline `
+            -skip:objectName=dirPath,absolutePath=".*\\App_Data.*" `
+            -skip:objectName=filePath,absolutePath=".*\\appsettings\.Production\.json$"
