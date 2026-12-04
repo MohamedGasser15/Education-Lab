@@ -40,6 +40,8 @@ namespace EduLab_Domain.IRepository
             int? take = null,
             CancellationToken cancellationToken = default);
 
+        Task<List<Rating>> GetCourseRatingsPageAsync(int courseId, int skip, int take, CancellationToken cancellationToken = default);
+
         /// <summary>
         /// Retrieves rating summary raw data for a specific course (average, total, distribution)
         /// </summary>
@@ -69,6 +71,13 @@ namespace EduLab_Domain.IRepository
         /// <param name="cancellationToken">Cancellation token to cancel the operation</param>
         /// <returns>True if user has rated the course, otherwise false</returns>
         Task<bool> HasUserRatedCourseAsync(string userId, int courseId, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Computes average rating per instructor in a single SQL-side GROUP BY aggregation.
+        /// </summary>
+        Task<Dictionary<string, double>> GetInstructorAverageRatingsAsync(
+            List<string> instructorIds,
+            CancellationToken cancellationToken = default);
         #endregion
     }
     #endregion

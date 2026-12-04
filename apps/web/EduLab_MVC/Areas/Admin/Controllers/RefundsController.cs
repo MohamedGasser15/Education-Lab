@@ -52,7 +52,7 @@ namespace EduLab_MVC.Areas.Admin.Controllers
                 }
 
                 var requests = await _refundRequestService.GetRefundRequestsAsync(cancellationToken);
-                return View(requests ?? new List<EduLab_MVC.Models.DTOs.Payment.AdminRefundRequestDto>());
+                return View(requests ?? new List<EduLab_Contracts.DTOs.Payment.AdminRefundRequestDto>());
             }
             catch (OperationCanceledException)
             {

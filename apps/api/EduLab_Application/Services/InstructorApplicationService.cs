@@ -552,19 +552,26 @@ namespace EduLab_Application.Services
                 if (file == null || file.Length == 0)
                     return null;
 
-                var uploadsFolder = Path.Combine(_hostEnvironment.WebRootPath, folderName);
+                var category = Common.FileValidationHelper.InferCategoryFromFolder(folderName);
+                using var buffer = new MemoryStream();
+                await file.CopyToAsync(buffer, cancellationToken);
+                var bytes = buffer.ToArray();
+                var ext = Common.FileValidationHelper.ValidateAndGetExtension(
+                    file,
+                    category,
+                    bytes.AsSpan(0, Math.Min(bytes.Length, 16)));
+
+                var uploadsFolder = Common.FileValidationHelper.ResolveSafePath(_hostEnvironment.WebRootPath, folderName)
+                    ?? throw new ArgumentException("Invalid upload folder.");
                 if (!Directory.Exists(uploadsFolder))
                     Directory.CreateDirectory(uploadsFolder);
 
-                var uniqueFileName = Guid.NewGuid().ToString() + "_" + file.FileName;
+                var uniqueFileName = $"{Guid.NewGuid()}{ext}";
                 var filePath = Path.Combine(uploadsFolder, uniqueFileName);
 
-                using (var fileStream = new FileStream(filePath, FileMode.Create))
-                {
-                    await file.CopyToAsync(fileStream, cancellationToken);
-                }
+                await File.WriteAllBytesAsync(filePath, bytes, cancellationToken);
 
-                return $"/{folderName}/{uniqueFileName}";
+                return $"/{folderName.Trim('/', '\\')}/{uniqueFileName}";
             }
             catch (OperationCanceledException)
             {

@@ -73,7 +73,12 @@ public class PaymentServiceTests
         _enrollments.Setup(x => x.CreateBulkEnrollmentsAsync(It.IsAny<IEnumerable<Enrollment>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(2);
         _courses.Setup(x => x.GetCourseByIdAsync(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((int id, bool tracking, CancellationToken ct) => TestData.Course(id, $"Course {id}"));
+            .ReturnsAsync((int id, bool tracking, CancellationToken ct) =>
+            {
+                var c = TestData.Course(id, $"Course {id}");
+                c.Price = 0m;
+                return c;
+            });
 
         var response = await _service.CreatePaymentIntentAsync("user-1", new PaymentRequest
         {
@@ -113,6 +118,13 @@ public class PaymentServiceTests
         var cart = TestData.Cart(9, "user-1");
         _carts.Setup(x => x.GetCartByUserIdAsync("user-1", It.IsAny<CancellationToken>())).ReturnsAsync(cart);
         _carts.Setup(x => x.ClearCartAsync(9, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        _courses.Setup(x => x.GetCourseByIdAsync(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int id, bool tracking, CancellationToken ct) =>
+            {
+                var c = TestData.Course(id, $"Course {id}");
+                c.Price = 0m;
+                return c;
+            });
 
         var response = await _service.CreatePaymentIntentAsync("user-1", new PaymentRequest
         {

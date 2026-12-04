@@ -164,4 +164,31 @@ public class InstructorServiceTests
 
         Assert.Equal(2, result.Count);
     }
+
+    [Fact]
+    public async Task GetTopRatedInstructorsAsync_UsesSqlAggregatedRatingsWhenSupported()
+    {
+        _ratingRepo.Setup(x => x.GetInstructorAverageRatingsAsync(
+                It.IsAny<List<string>>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<string, double>
+            {
+                ["ins-1"] = 4.5,
+                ["ins-2"] = 4.9
+            });
+
+        var result = await _service.GetTopRatedInstructorsAsync(2);
+
+        Assert.Equal("ins-2", result[0].Id);
+        Assert.Equal(4.9, result[0].Rating);
+        Assert.Equal("ins-1", result[1].Id);
+        _ratingRepo.Verify(x => x.GetInstructorAverageRatingsAsync(It.IsAny<List<string>>(), It.IsAny<CancellationToken>()), Times.Once);
+        _ratingRepo.Verify(x => x.GetAllAsync(
+            It.IsAny<Expression<Func<Rating, bool>>>(),
+            It.IsAny<string>(),
+            It.IsAny<bool>(),
+            It.IsAny<Func<IQueryable<Rating>, IOrderedQueryable<Rating>>>(),
+            It.IsAny<int?>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
 }

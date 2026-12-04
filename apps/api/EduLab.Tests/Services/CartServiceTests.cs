@@ -1,4 +1,4 @@
-using EduLab_Application.DTOs.Cart;
+﻿using EduLab_Contracts.DTOs.Cart;
 using EduLab_Application.ServiceInterfaces;
 using EduLab_Application.Services;
 using EduLab_Domain.Entities;
@@ -125,7 +125,7 @@ public class CartServiceTests
     private CartService CreateGuestService() => new(
         _cartRepository,
         TestInfrastructure.RealMapper(),
-        TestInfrastructure.MockHttpContextAccessor(new Dictionary<string, string> { ["GuestId"] = "g-123" }),
+        TestInfrastructure.MockHttpContextAccessor(new Dictionary<string, string> { ["GuestId"] = "11111111-1111-1111-1111-111111111111" }),
         TestData.NullLogger<CartService>(),
         _enrollmentService.Object);
 
@@ -140,7 +140,7 @@ public class CartServiceTests
         Assert.Equal("C# Basics", item.CourseTitle);
 
         var cart = Assert.Single(_cartRepository.Carts);
-        Assert.Equal("g-123", cart.GuestId);
+        Assert.Equal("11111111-1111-1111-1111-111111111111", cart.GuestId);
         Assert.Null(cart.UserId);
     }
 
@@ -234,7 +234,7 @@ public class CartServiceTests
         Assert.NotNull(userCart);
         Assert.Equal(2, userCart.CartItems.Count);
 
-        var guestCart = await _cartRepository.GetCartByGuestIdAsync("g-123");
+        var guestCart = await _cartRepository.GetCartByGuestIdAsync("11111111-1111-1111-1111-111111111111");
         Assert.Empty(guestCart!.CartItems);
     }
 

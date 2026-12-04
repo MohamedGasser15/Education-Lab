@@ -7,6 +7,7 @@
     var selectedStatus = (string)(ViewBag.SelectedStatus ?? "all");
     var selectedType = (string)(ViewBag.SelectedType ?? "all");
     var search = (string?)ViewBag.Search;
+    var pageSize = ViewBag.PageSize is int ps && ps > 0 ? ps : (Model.PageSize > 0 ? Model.PageSize : 10);
 }
 
 <style>
@@ -48,17 +49,35 @@
     .pagination-btn.disabled {
         opacity: 0.45;
         cursor: not-allowed;
+        pointer-events: none;
+    }
+
+    .action-btn {
+        width: 2rem;
+        height: 2rem;
+        border-radius: 10px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.2s;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        flex-shrink: 0;
+    }
+
+    .action-btn:hover {
+        transform: translateY(-1px);
     }
 
     .premium-badge {
         display: inline-flex;
         align-items: center;
-        gap: 0.5rem;
-        padding: 0.5rem 1rem;
-        border-radius: 12px;
-        font-size: 0.75rem;
+        gap: 0.375rem;
+        padding: 0.35rem 0.75rem;
+        border-radius: 10px;
+        font-size: 0.72rem;
         font-weight: 800;
-        letter-spacing: 0.025em;
+        letter-spacing: 0.02em;
+        white-space: nowrap;
         transition: all 0.3s;
     }
 
@@ -296,9 +315,9 @@
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6 mb-8">
         <div class="glass-card p-4 md:p-6 rounded-3xl relative overflow-hidden group hover:scale-[1.02] transition-all duration-500">
             <div class="absolute -right-4 -top-4 w-24 h-24 bg-primary-600/10 rounded-full blur-2xl"></div>
-            <div class="flex items-center justify-between mb-3">
-                <p class="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest">@Localizer["TotalReports"]</p>
-                <span class="w-10 h-10 rounded-xl bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center"><i class="fas fa-flag"></i></span>
+            <div class="flex items-center justify-between gap-2 mb-3">
+                <p class="text-[11px] sm:text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider min-w-0 leading-snug">@Localizer["TotalReports"]</p>
+                <span class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0"><i class="fas fa-flag"></i></span>
             </div>
             <h3 class="text-2xl md:text-3xl font-black text-gray-900 dark:text-white tabular-nums">@Model.TotalCount</h3>
             <p class="text-[10px] text-gray-400 mt-2 font-medium">@Localizer["AllSubmittedReports"]</p>
@@ -306,9 +325,9 @@
 
         <div class="glass-card p-4 md:p-6 rounded-3xl relative overflow-hidden group hover:scale-[1.02] transition-all duration-500">
             <div class="absolute -right-4 -top-4 w-24 h-24 bg-amber-500/10 rounded-full blur-2xl"></div>
-            <div class="flex items-center justify-between mb-3">
-                <p class="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest">@Localizer["PendingReports"]</p>
-                <span class="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 flex items-center justify-center"><i class="fas fa-clock"></i></span>
+            <div class="flex items-center justify-between gap-2 mb-3">
+                <p class="text-[11px] sm:text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider min-w-0 leading-snug">@Localizer["PendingReports"]</p>
+                <span class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0"><i class="fas fa-clock"></i></span>
             </div>
             <h3 class="text-2xl md:text-3xl font-black text-gray-900 dark:text-white tabular-nums">@Model.PendingCount</h3>
             <p class="text-[10px] text-amber-500 mt-2 font-bold"><i class="fas fa-circle text-[6px] ms-1"></i> @Localizer["NeedsReview"]</p>
@@ -316,9 +335,9 @@
 
         <div class="glass-card p-4 md:p-6 rounded-3xl relative overflow-hidden group hover:scale-[1.02] transition-all duration-500">
             <div class="absolute -right-4 -top-4 w-24 h-24 bg-emerald-500/10 rounded-full blur-2xl"></div>
-            <div class="flex items-center justify-between mb-3">
-                <p class="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest">@Localizer["ResolvedReports"]</p>
-                <span class="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center"><i class="fas fa-check-double"></i></span>
+            <div class="flex items-center justify-between gap-2 mb-3">
+                <p class="text-[11px] sm:text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider min-w-0 leading-snug">@Localizer["ResolvedReports"]</p>
+                <span class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0"><i class="fas fa-check-double"></i></span>
             </div>
             <h3 class="text-2xl md:text-3xl font-black text-gray-900 dark:text-white tabular-nums">@Model.ResolvedCount</h3>
             <p class="text-[10px] text-emerald-500 mt-2 font-bold"><i class="fas fa-circle text-[6px] ms-1"></i> @Localizer["HandledLabel"]</p>
@@ -326,9 +345,9 @@
 
         <div class="glass-card p-4 md:p-6 rounded-3xl relative overflow-hidden group hover:scale-[1.02] transition-all duration-500">
             <div class="absolute -right-4 -top-4 w-24 h-24 bg-rose-500/10 rounded-full blur-2xl"></div>
-            <div class="flex items-center justify-between mb-3">
-                <p class="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest">@Localizer["DismissedReports"]</p>
-                <span class="w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-900/40 text-rose-600 dark:text-rose-400 flex items-center justify-center"><i class="fas fa-times-circle"></i></span>
+            <div class="flex items-center justify-between gap-2 mb-3">
+                <p class="text-[11px] sm:text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider min-w-0 leading-snug">@Localizer["DismissedReports"]</p>
+                <span class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-rose-100 dark:bg-rose-900/40 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0"><i class="fas fa-times-circle"></i></span>
             </div>
             <h3 class="text-2xl md:text-3xl font-black text-gray-900 dark:text-white tabular-nums">@Model.DismissedCount</h3>
             <p class="text-[10px] text-rose-500 mt-2 font-bold"><i class="fas fa-circle text-[6px] ms-1"></i> @Localizer["NotValidLabel"]</p>
@@ -336,13 +355,13 @@
     </div>
 
     <!-- Filters -->
-    <div class="glass-card rounded-3xl p-6 space-y-5">
-        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+    <div class="glass-card rounded-3xl p-4 md:p-6 space-y-4">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div class="flex flex-wrap items-center gap-2">
                 <span class="text-xs font-bold text-gray-400 uppercase tracking-widest me-2">@Localizer["Status"]</span>
                 @foreach (var s in new[] { ("all", Localizer["All"].Value), (SD.ReportStatusPending, Localizer["PendingReports"].Value), (SD.ReportStatusResolved, Localizer["ResolvedReports"].Value), (SD.ReportStatusDismissed, Localizer["DismissedReports"].Value) })
                 {
-                    <a asp-action="Index" asp-route-status="@s.Item1" asp-route-type="@selectedType" asp-route-search="@search"
+                    <a asp-action="Index" asp-route-status="@s.Item1" asp-route-type="@selectedType" asp-route-search="@search" asp-route-pageSize="@pageSize"
                        class="filter-chip @(selectedStatus == s.Item1 ? "active" : "")">@s.Item2</a>
                 }
             </div>
@@ -350,7 +369,7 @@
                 <span class="text-xs font-bold text-gray-400 uppercase tracking-widest me-2">@Localizer["Type"]</span>
                 @foreach (var t in new[] { ("all", Localizer["All"].Value), (SD.ReportTypeCourse, Localizer["ReportTypeCourse"].Value), (SD.ReportTypeComment, Localizer["ReportTypeComment"].Value), (SD.ReportTypeReview, Localizer["ReportTypeReview"].Value) })
                 {
-                    <a asp-action="Index" asp-route-status="@selectedStatus" asp-route-type="@t.Item1" asp-route-search="@search"
+                    <a asp-action="Index" asp-route-status="@selectedStatus" asp-route-type="@t.Item1" asp-route-search="@search" asp-route-pageSize="@pageSize"
                        class="filter-chip @(selectedType == t.Item1 ? "active" : "")">@t.Item2</a>
                 }
             </div>
@@ -360,11 +379,12 @@
                 <i class="fas fa-search absolute @(isArabic ? "right-4" : "left-4") top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
                 <input type="text" name="search" value="@search"
                        placeholder="@Localizer["SearchReportsPlaceholder"]"
-                       class="w-full @(isArabic ? "pr-11" : "pl-11") px-5 py-3.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition-all dark:text-white placeholder-gray-400 text-sm" />
+                       class="w-full @(isArabic ? "pr-11 pl-4" : "pl-11 pr-4") py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition-all dark:text-white placeholder-gray-400 text-sm" />
                 <input type="hidden" name="status" value="@selectedStatus" />
                 <input type="hidden" name="type" value="@selectedType" />
+                <input type="hidden" name="pageSize" value="@pageSize" />
             </div>
-            <button type="submit" class="px-8 py-3.5 bg-primary-600 hover:bg-primary-700 text-white rounded-2xl font-bold text-sm transition-all shadow-lg shadow-primary-600/30">
+            <button type="submit" class="px-7 py-3 bg-primary-600 hover:bg-primary-700 text-white rounded-2xl font-bold text-sm transition-all shadow-lg shadow-primary-600/30">
                 <i class="fas fa-filter me-2"></i> @Localizer["Filter"]
             </button>
         </form>
@@ -372,18 +392,18 @@
 
     <!-- Reports Table -->
     <div class="glass-card rounded-3xl overflow-hidden">
-        <div class="overflow-x-auto">
-            <table class="reports-table w-full border-collapse">
+        <div class="w-full overflow-x-auto" style="-webkit-overflow-scrolling:touch;">
+            <table class="reports-table w-full border-collapse table-auto">
                 <thead>
-                    <tr class="bg-white/40 dark:bg-slate-900/40 border-b border-white/20 dark:border-white/10">
-                        <th class="px-6 py-5 text-sm font-bold text-slate-600 dark:text-slate-300">@Localizer["ReportedContent"]</th>
-                        <th class="px-6 py-5 text-sm font-bold text-slate-600 dark:text-slate-300">@Localizer["ReportedBy"]</th>
-                        <th class="px-6 py-5 text-sm font-bold text-slate-600 dark:text-slate-300">@Localizer["Reason"]</th>
-                        <th class="px-6 py-5 text-sm font-bold text-slate-600 dark:text-slate-300">@Localizer["ReportDate"]</th>
-                        <th class="px-6 py-5 text-sm font-bold text-slate-600 dark:text-slate-300 text-center">@Localizer["Status"]</th>
+                    <tr class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider bg-gray-50/70 dark:bg-slate-900/40 border-b border-gray-100 dark:border-white/10">
+                        <th class="px-3 py-3.5 text-start">@Localizer["ReportedContent"]</th>
+                        <th class="px-3 py-3.5 text-start">@Localizer["ReportedBy"]</th>
+                        <th class="px-3 py-3.5 text-start">@Localizer["Reason"]</th>
+                        <th class="px-3 py-3.5 text-start whitespace-nowrap">@Localizer["ReportDate"]</th>
+                        <th class="px-3 py-3.5 text-center whitespace-nowrap">@Localizer["Status"]</th>
                         @if (canHandle)
                         {
-                            <th class="px-6 py-5 text-sm font-bold text-slate-600 dark:text-slate-300 text-center">@Localizer["Actions"]</th>
+                            <th class="px-3 py-3.5 text-center w-px whitespace-nowrap">@Localizer["Actions"]</th>
                         }
                     </tr>
                 </thead>
@@ -406,72 +426,77 @@
                         @foreach (var report in Model.Items)
                         {
                             <tr data-report-id="@report.Id" class="hover:bg-white/30 dark:hover:bg-slate-800/20 transition-colors">
-                                <td class="px-6 py-5 max-w-xs" data-label="@Localizer["ReportedContent"]">
-                                    <div class="flex items-start gap-3">
-                                        <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-sm font-bold @(report.Type == SD.ReportTypeCourse ? "bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400" : report.Type == SD.ReportTypeComment ? "bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400" : "bg-purple-100 dark:bg-purple-900/40 text-purple-600 dark:text-purple-400")">
+                                <td class="px-3 py-3.5 md:max-w-[185px]" data-label="@Localizer["ReportedContent"]">
+                                    <div class="flex items-start gap-2.5 w-full min-w-0 overflow-hidden">
+                                        <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-xs font-bold @(report.Type == SD.ReportTypeCourse ? "bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400" : report.Type == SD.ReportTypeComment ? "bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400" : "bg-purple-100 dark:bg-purple-900/40 text-purple-600 dark:text-purple-400")">
                                             @if (report.Type == SD.ReportTypeCourse) { <i class="fas fa-graduation-cap"></i> }
                                             else if (report.Type == SD.ReportTypeComment) { <i class="fas fa-comment-dots"></i> }
                                             else { <i class="fas fa-star"></i> }
                                         </div>
-                                        <div class="min-w-0">
+                                        <div class="min-w-0 flex-1 overflow-hidden">
                                             <span class="type-chip @(report.Type == SD.ReportTypeCourse ? "bg-amber-500/10 text-amber-600 dark:text-amber-400" : report.Type == SD.ReportTypeComment ? "bg-blue-500/10 text-blue-600 dark:text-blue-400" : "bg-purple-500/10 text-purple-600 dark:text-purple-400")">
                                                 @if (report.Type == SD.ReportTypeCourse) { @Localizer["ReportTypeCourse"] }
                                                 else if (report.Type == SD.ReportTypeComment) { @Localizer["ReportTypeComment"] }
                                                 else { @Localizer["ReportTypeReview"] }
                                             </span>
-                                            <p class="font-bold text-slate-800 dark:text-white text-sm line-clamp-2 mt-2">@report.TargetSummary</p>
+                                            <p class="font-bold text-slate-800 dark:text-white text-xs sm:text-sm line-clamp-2 break-words mt-1.5">@report.TargetSummary</p>
                                             @if (!string.IsNullOrEmpty(report.TargetOwnerName))
                                             {
-                                                <p class="text-xs text-slate-400 mt-1"><i class="fas fa-user-edit ms-1"></i> @report.TargetOwnerName</p>
+                                                <p class="text-[11px] text-slate-400 mt-0.5 truncate"><i class="fas fa-user-edit ms-1"></i> @report.TargetOwnerName</p>
                                             }
                                             @if (!string.IsNullOrEmpty(report.Details))
                                             {
-                                                <p class="text-xs text-rose-500/80 mt-1 line-clamp-1" title="@report.Details"><i class="fas fa-quote-right ms-1"></i> @report.Details</p>
+                                                <p class="text-[11px] text-rose-500/80 mt-0.5 line-clamp-1 break-words" title="@report.Details"><i class="fas fa-quote-right ms-1"></i> @report.Details</p>
                                             }
                                             @if (report.CourseId.HasValue)
                                             {
                                                 <a asp-area="Learner" asp-controller="Course" asp-action="Details" asp-route-id="@report.CourseId" target="_blank" rel="noopener"
-                                                   class="inline-flex items-center gap-1 text-xs text-primary-600 dark:text-primary-400 font-bold mt-2 hover:underline">
-                                                    <i class="fas fa-external-link-alt text-[10px]"></i> @(string.IsNullOrEmpty(report.CourseTitle) ? @Localizer["ViewCourse"] : report.CourseTitle)
+                                                   class="inline-flex items-center gap-1 text-[11px] text-primary-600 dark:text-primary-400 font-bold mt-1 hover:underline truncate max-w-full">
+                                                    <i class="fas fa-external-link-alt text-[10px] shrink-0"></i> <span class="truncate">@(string.IsNullOrEmpty(report.CourseTitle) ? @Localizer["ViewCourse"] : report.CourseTitle)</span>
                                                 </a>
                                             }
                                         </div>
                                     </div>
                                 </td>
-                                <td class="px-6 py-5" data-label="@Localizer["ReportedBy"]">
-                                    <div class="flex items-center gap-3">
-                                        <div class="w-10 h-10 rounded-xl bg-indigo-100 dark:bg-indigo-900/40 flex items-center justify-center text-indigo-600 dark:text-indigo-400 font-bold shrink-0">
+                                <td class="px-3 py-3.5 md:max-w-[145px]" data-label="@Localizer["ReportedBy"]">
+                                    <div class="flex items-center gap-2.5 w-full min-w-0 overflow-hidden">
+                                        <div class="w-9 h-9 rounded-xl bg-indigo-100 dark:bg-indigo-900/40 flex items-center justify-center text-indigo-600 dark:text-indigo-400 font-bold text-xs shrink-0">
                                             @(report.ReporterName.Length > 0 ? report.ReporterName.Substring(0, 1).ToUpper() : "?")
                                         </div>
-                                        <div>
-                                            <p class="font-bold text-slate-800 dark:text-white text-sm">@report.ReporterName</p>
-                                            <p class="text-xs text-slate-400 font-mono">@report.ReporterEmail</p>
+                                        <div class="min-w-0 flex-1 overflow-hidden">
+                                            <p class="font-bold text-slate-800 dark:text-white text-xs sm:text-sm truncate" title="@report.ReporterName">@report.ReporterName</p>
+                                            @if (!string.Equals(report.ReporterName, report.ReporterEmail, StringComparison.OrdinalIgnoreCase))
+                                            {
+                                                <p class="text-[11px] text-slate-400 font-mono truncate" title="@report.ReporterEmail">@report.ReporterEmail</p>
+                                            }
                                         </div>
                                     </div>
                                 </td>
-                                <td class="px-6 py-5" data-label="@Localizer["Reason"]">
-                                    <span class="text-sm font-bold text-slate-700 dark:text-slate-300">@Localizer["ReportReason_" + report.Reason]</span>
-                                    @if (report.ResolvedActionsList.Any())
-                                    {
-                                        <div class="flex flex-wrap gap-1 mt-1.5 max-w-[220px]">
-                                            @foreach (var action in report.ResolvedActionsList)
-                                            {
-                                                <span class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-full px-2 py-0.5">@Localizer["ResolveAction_" + action]</span>
-                                            }
-                                        </div>
-                                    }
-                                    @if (!string.IsNullOrEmpty(report.AdminNote))
-                                    {
-                                        <p class="text-xs text-slate-400 mt-1 line-clamp-1 max-w-[180px]" title="@report.AdminNote">
-                                            <i class="fas fa-sticky-note me-1"></i> @report.AdminNote
-                                        </p>
-                                    }
+                                <td class="px-3 py-3.5 md:max-w-[145px]" data-label="@Localizer["Reason"]">
+                                    <div class="w-full min-w-0 overflow-hidden">
+                                        <span class="block text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">@Localizer["ReportReason_" + report.Reason]</span>
+                                        @if (report.ResolvedActionsList.Any())
+                                        {
+                                            <div class="flex flex-wrap gap-1 mt-1">
+                                                @foreach (var action in report.ResolvedActionsList)
+                                                {
+                                                    <span class="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-full px-2 py-0.5">@Localizer["ResolveAction_" + action]</span>
+                                                }
+                                            </div>
+                                        }
+                                        @if (!string.IsNullOrEmpty(report.AdminNote))
+                                        {
+                                            <p class="text-[11px] text-slate-400 mt-1 line-clamp-1 break-words" title="@report.AdminNote">
+                                                <i class="fas fa-sticky-note me-1"></i> @report.AdminNote
+                                            </p>
+                                        }
+                                    </div>
                                 </td>
-                                <td class="px-6 py-5" data-label="@Localizer["ReportDate"]">
-                                    <div class="text-sm font-semibold text-slate-700 dark:text-slate-300">@report.CreatedAt.ToString("dd MMM yyyy")</div>
-                                    <div class="text-xs text-slate-400 mt-1">@report.CreatedAt.ToString("HH:mm")</div>
+                                <td class="px-3 py-3.5 whitespace-nowrap" data-label="@Localizer["ReportDate"]">
+                                    <div class="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300">@report.CreatedAt.ToString("dd MMM yyyy")</div>
+                                    <div class="text-[11px] text-slate-400 mt-0.5">@report.CreatedAt.ToString("HH:mm")</div>
                                 </td>
-                                <td class="px-6 py-5 text-center" data-label="@Localizer["Status"]">
+                                <td class="px-3 py-3.5 text-center whitespace-nowrap" data-label="@Localizer["Status"]">
                                     @switch (report.Status)
                                     {
                                         case "pending":
@@ -490,43 +515,48 @@
                                 </td>
                                 @if (canHandle)
                                 {
-                                    <td class="px-6 py-5 text-center td-actions" data-label="">
+                                    <td class="px-3 py-3.5 text-center td-actions w-px whitespace-nowrap" data-label="">
                                         @if (report.Status == SD.ReportStatusPending)
                                         {
-                                            <div class="flex items-center justify-center gap-2">
+                                            <div class="flex items-center justify-center gap-1.5">
                                                 <button type="button" data-action="view" data-id="@report.Id" data-type="@report.Type"
                                                         data-reason="@report.Reason" data-details="@report.Details" data-reporter="@report.ReporterName"
                                                         data-email="@report.ReporterEmail" data-target="@report.TargetSummary" data-owner="@report.TargetOwnerName"
                                                         data-course="@report.CourseTitle" data-created="@report.CreatedAt.ToString("yyyy-MM-dd HH:mm")"
-                                                        class="inline-flex items-center gap-1.5 px-3 py-2.5 bg-slate-500/10 hover:bg-slate-500/20 text-slate-600 dark:text-slate-300 rounded-xl font-bold text-xs transition-all duration-300">
-                                                    <i class="fas fa-eye text-sm"></i>
+                                                        title="@Localizer["ViewDetails"]"
+                                                        class="action-btn bg-slate-500/10 hover:bg-slate-500/20 text-slate-600 dark:text-slate-300">
+                                                    <i class="fas fa-eye text-xs"></i>
                                                 </button>
                                                 <button type="button" data-action="resolve" data-id="@report.Id" data-target="@report.TargetSummary"
                                                         data-can-delete="@(report.CanDeleteContent ? "true" : "false")"
-                                                        class="inline-flex items-center gap-1.5 px-4 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl font-bold text-xs transition-all duration-300 shadow-md shadow-emerald-500/25 hover:-translate-y-0.5">
-                                                    <i class="fas fa-check text-sm"></i> @Localizer["ResolveReport"]
+                                                        title="@Localizer["ResolveReport"]"
+                                                        class="action-btn bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500 hover:text-white">
+                                                    <i class="fas fa-check text-xs"></i>
                                                 </button>
                                                 <button type="button" data-action="dismiss" data-id="@report.Id" data-target="@report.TargetSummary"
-                                                        class="inline-flex items-center gap-1.5 px-4 py-2.5 bg-rose-500 hover:bg-rose-600 text-white rounded-xl font-bold text-xs transition-all duration-300 shadow-md shadow-rose-500/25 hover:-translate-y-0.5">
-                                                    <i class="fas fa-times text-sm"></i> @Localizer["DismissReport"]
+                                                        title="@Localizer["DismissReport"]"
+                                                        class="action-btn bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500 hover:text-white">
+                                                    <i class="fas fa-times text-xs"></i>
                                                 </button>
                                             </div>
                                         }
                                         else
                                         {
-                                            <div class="flex items-center justify-center gap-2">
+                                            <div class="flex items-center justify-center gap-1.5">
                                                 <button type="button" data-action="view" data-id="@report.Id" data-type="@report.Type"
                                                         data-reason="@report.Reason" data-details="@report.Details" data-reporter="@report.ReporterName"
                                                         data-email="@report.ReporterEmail" data-target="@report.TargetSummary" data-owner="@report.TargetOwnerName"
                                                         data-course="@report.CourseTitle" data-created="@report.CreatedAt.ToString("yyyy-MM-dd HH:mm")"
-                                                        class="inline-flex items-center gap-1.5 px-3 py-2.5 bg-slate-500/10 hover:bg-slate-500/20 text-slate-600 dark:text-slate-300 rounded-xl font-bold text-xs transition-all duration-300">
-                                                    <i class="fas fa-eye text-sm"></i>
+                                                        title="@Localizer["ViewDetails"]"
+                                                        class="action-btn bg-slate-500/10 hover:bg-slate-500/20 text-slate-600 dark:text-slate-300">
+                                                    <i class="fas fa-eye text-xs"></i>
                                                 </button>
                                                 @if (report.CanDeleteContent)
                                                 {
                                                     <button type="button" data-action="delete" data-id="@report.Id" data-target="@report.TargetSummary"
-                                                            class="inline-flex items-center gap-1.5 px-3 py-2.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 rounded-xl font-bold text-xs transition-all duration-300">
-                                                        <i class="fas fa-trash text-sm"></i>
+                                                            title="@Localizer["DeleteAction"]"
+                                                            class="action-btn bg-rose-500/10 hover:bg-rose-500 hover:text-white text-rose-600 dark:text-rose-400">
+                                                        <i class="fas fa-trash text-xs"></i>
                                                     </button>
                                                 }
                                             </div>
@@ -542,45 +572,82 @@
 
         @if (Model.TotalCount > 0)
         {
-            var totalPages = (int)Math.Ceiling(Model.TotalCount / (double)Model.PageSize);
-            var startPage = Math.Max(1, Model.PageNumber - 2);
-            var endPage = Math.Min(totalPages, Model.PageNumber + 2);
-            <div class="flex flex-col md:flex-row items-center justify-between gap-4 px-4 md:px-6 py-5 border-t border-slate-100 dark:border-slate-800">
-                <p class="text-xs text-slate-400 font-medium order-2 md:order-1">
-                    @Localizer["Showing"] <span class="font-bold text-primary-600">@(((Model.PageNumber - 1) * Model.PageSize) + 1)</span> @Localizer["To"] <span class="font-bold text-primary-600">@Math.Min(Model.PageNumber * Model.PageSize, Model.TotalCount)</span> @Localizer["OutOf"] <span class="font-bold text-slate-700 dark:text-slate-300">@Model.TotalCount</span>
-                </p>
-                <div class="flex items-center gap-2 flex-wrap justify-center order-1 md:order-2">
-                    @if (Model.PageNumber > 1)
-                    {
-                        <a asp-action="Index" asp-route-status="@selectedStatus" asp-route-type="@selectedType" asp-route-search="@search" asp-route-page="@(Model.PageNumber - 1)"
-                           class="pagination-btn" title="@Localizer["Previous"]">
-                            <i class="fas fa-chevron-@(isArabic ? "right" : "left") text-xs"></i>
-                        </a>
-                    }
-                    else
-                    {
-                        <span class="pagination-btn disabled" title="@Localizer["Previous"]">
-                            <i class="fas fa-chevron-@(isArabic ? "right" : "left") text-xs"></i>
-                        </span>
-                    }
-                    @for (var p = startPage; p <= endPage; p++)
-                    {
-                        <a asp-action="Index" asp-route-status="@selectedStatus" asp-route-type="@selectedType" asp-route-search="@search" asp-route-page="@p"
-                           class="pagination-btn @(p == Model.PageNumber ? "active" : "")">@p</a>
-                    }
-                    @if (Model.PageNumber < totalPages)
-                    {
-                        <a asp-action="Index" asp-route-status="@selectedStatus" asp-route-type="@selectedType" asp-route-search="@search" asp-route-page="@(Model.PageNumber + 1)"
-                           class="pagination-btn" title="@Localizer["Next"]">
-                            <i class="fas fa-chevron-@(isArabic ? "left" : "right") text-xs"></i>
-                        </a>
-                    }
-                    else
-                    {
-                        <span class="pagination-btn disabled" title="@Localizer["Next"]">
-                            <i class="fas fa-chevron-@(isArabic ? "left" : "right") text-xs"></i>
-                        </span>
-                    }
+            var safePageSize = Math.Max(1, Model.PageSize > 0 ? Model.PageSize : pageSize);
+            var totalPages = Math.Max(1, (int)Math.Ceiling(Model.TotalCount / (double)safePageSize));
+            var startPage = Math.Max(2, Model.PageNumber - 1);
+            var endPage = Math.Min(totalPages - 1, Model.PageNumber + 1);
+            <div class="px-4 md:px-8 py-6 flex flex-col md:flex-row items-center justify-between gap-6 bg-gray-50/50 dark:bg-white/5 border-t border-gray-100 dark:border-white/5">
+                <div class="text-sm font-bold text-gray-500 dark:text-gray-400 order-2 md:order-1">
+                    @Localizer["Showing"] <span class="text-primary-600">@(((Model.PageNumber - 1) * safePageSize) + 1)</span> @Localizer["To"] <span class="text-primary-600">@Math.Min(Model.PageNumber * safePageSize, Model.TotalCount)</span> @Localizer["OutOf"] <span class="text-gray-900 dark:text-white">@Model.TotalCount</span>
+                </div>
+
+                <div class="flex items-center gap-4 order-1 md:order-2 flex-wrap justify-center">
+                    <div class="pagination-controls flex items-center gap-2">
+                        @if (Model.PageNumber > 1)
+                        {
+                            <a asp-action="Index" asp-route-status="@selectedStatus" asp-route-type="@selectedType" asp-route-search="@search" asp-route-page="@(Model.PageNumber - 1)" asp-route-pageSize="@safePageSize"
+                               class="pagination-btn" title="@Localizer["Previous"]">
+                                <i class="fas fa-chevron-@(isArabic ? "right" : "left") text-xs"></i>
+                            </a>
+                        }
+                        else
+                        {
+                            <span class="pagination-btn disabled" aria-disabled="true" title="@Localizer["Previous"]">
+                                <i class="fas fa-chevron-@(isArabic ? "right" : "left") text-xs"></i>
+                            </span>
+                        }
+
+                        <a asp-action="Index" asp-route-status="@selectedStatus" asp-route-type="@selectedType" asp-route-search="@search" asp-route-page="1" asp-route-pageSize="@safePageSize"
+                           class="pagination-btn @(1 == Model.PageNumber ? "active" : "")">1</a>
+
+                        @if (startPage > 2)
+                        {
+                            <span class="px-2 py-1 text-slate-400 font-bold select-none">...</span>
+                        }
+
+                        @for (var p = startPage; p <= endPage; p++)
+                        {
+                            <a asp-action="Index" asp-route-status="@selectedStatus" asp-route-type="@selectedType" asp-route-search="@search" asp-route-page="@p" asp-route-pageSize="@safePageSize"
+                               class="pagination-btn @(p == Model.PageNumber ? "active" : "")">@p</a>
+                        }
+
+                        @if (endPage < totalPages - 1)
+                        {
+                            <span class="px-2 py-1 text-slate-400 font-bold select-none">...</span>
+                        }
+
+                        @if (totalPages > 1)
+                        {
+                            <a asp-action="Index" asp-route-status="@selectedStatus" asp-route-type="@selectedType" asp-route-search="@search" asp-route-page="@totalPages" asp-route-pageSize="@safePageSize"
+                               class="pagination-btn @(totalPages == Model.PageNumber ? "active" : "")">@totalPages</a>
+                        }
+
+                        @if (Model.PageNumber < totalPages)
+                        {
+                            <a asp-action="Index" asp-route-status="@selectedStatus" asp-route-type="@selectedType" asp-route-search="@search" asp-route-page="@(Model.PageNumber + 1)" asp-route-pageSize="@safePageSize"
+                               class="pagination-btn" title="@Localizer["Next"]">
+                                <i class="fas fa-chevron-@(isArabic ? "left" : "right") text-xs"></i>
+                            </a>
+                        }
+                        else
+                        {
+                            <span class="pagination-btn disabled" aria-disabled="true" title="@Localizer["Next"]">
+                                <i class="fas fa-chevron-@(isArabic ? "left" : "right") text-xs"></i>
+                            </span>
+                        }
+                    </div>
+
+                    <div class="h-8 w-px bg-gray-200 dark:bg-white/10 hidden sm:block"></div>
+
+                    <select id="reports-rows-per-page"
+                            onchange="window.location.href=this.value;"
+                            class="px-3 py-2 bg-white dark:bg-slate-800 border border-gray-200 dark:border-white/10 rounded-xl text-xs font-black text-gray-600 dark:text-gray-200 focus:ring-2 focus:ring-primary-600 outline-none transition-all">
+                        @foreach (var size in new[] { 5, 10, 20, 50 })
+                        {
+                            var url = Url.Action("Index", new { status = selectedStatus, type = selectedType, search, page = 1, pageSize = size });
+                            <option value="@url" selected="@(safePageSize == size)">@size @Localizer["PerPage"]</option>
+                        }
+                    </select>
                 </div>
             </div>
         }

@@ -40,9 +40,10 @@ namespace EduLab_Application.Services
         private readonly INotificationService _notificationService;
         private readonly IEnrollmentRepository _enrollmentRepository;
         private readonly IStringLocalizer<SharedResources> _localizer;
+        private readonly ICourseCatalogService _catalogService;
         /// <summary>
         /// Initializes a new instance of the CourseService class
-        /// </summary>GetLectureResources
+        /// </summary>
         public CourseService(
             ICourseRepository courseRepository,
             IVideoDurationService videoDurationService,
@@ -55,7 +56,8 @@ namespace EduLab_Application.Services
             IFileStorageService fileStorageService,
             IRatingService ratingService, INotificationService notificationService, // The notification service dependency
             IEnrollmentRepository enrollmentRepository,
-            IStringLocalizer<SharedResources> localizer)
+            IStringLocalizer<SharedResources> localizer,
+            ICourseCatalogService? catalogService = null)
         {
             _courseRepository = courseRepository;
             _videoDurationService = videoDurationService;
@@ -70,525 +72,52 @@ namespace EduLab_Application.Services
             _notificationService = notificationService;
             _enrollmentRepository = enrollmentRepository;
             _localizer = localizer;
+            _catalogService = catalogService ?? new CourseCatalogService(
+                courseRepository,
+                ratingService,
+                enrollmentRepository,
+                userManager,
+                mapper,
+                logger);
         }
 
 
-        #region Course Retrieval
-        /// <summary>
-        /// Retrieves all resources for a specific lecture.
-        /// </summary>
-        public async Task<List<LectureResourceDTO>> GetLectureResourcesAsync(int lectureId, CancellationToken cancellationToken = default)
-        {
-            try
-            {
-                _logger.LogInformation("Getting resources for lecture ID: {LectureId}", lectureId);
+        #region Course Retrieval (Delegated to ICourseCatalogService)
+        public Task<List<LectureResourceDTO>> GetLectureResourcesAsync(int lectureId, CancellationToken cancellationToken = default)
+            => _catalogService.GetLectureResourcesAsync(lectureId, cancellationToken);
 
-                var resources = await _courseRepository.GetLectureResourcesAsync(lectureId, cancellationToken);
+        public Task<IEnumerable<CourseDTO>> GetAllCoursesAsync(CancellationToken cancellationToken = default)
+            => _catalogService.GetAllCoursesAsync(cancellationToken);
 
-                return _mapper.Map<List<LectureResourceDTO>>(resources);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error getting resources for lecture ID: {LectureId}", lectureId);
-                throw; // Let the controller handle the error and return the appropriate response
-            }
-        }
-        /// <summary>
-        /// Gets all courses
-        /// </summary>
-        public async Task<IEnumerable<CourseDTO>> GetAllCoursesAsync(CancellationToken cancellationToken = default)
-        {
-            try
-            {
-                _logger.LogInformation("Getting all courses");
+        public Task<IEnumerable<CourseDTO>> GetFeaturedCoursesAsync(int count = 8, string? userId = null, CancellationToken cancellationToken = default)
+            => _catalogService.GetFeaturedCoursesAsync(count, userId, cancellationToken);
 
-                var courses = await _courseRepository.GetAllAsync(
-                    null,
-                    "Category,Sections.Lectures",
-                    false,
-                    cancellationToken: cancellationToken);
+        public Task<IEnumerable<CourseDTO>> GetNewCoursesAsync(int count = 8, string? userId = null, CancellationToken cancellationToken = default)
+            => _catalogService.GetNewCoursesAsync(count, userId, cancellationToken);
 
-                var courseIds = courses.Select(c => c.Id).ToList();
+        public Task<CourseDTO> GetCourseByIdAsync(int id, CancellationToken cancellationToken = default)
+            => _catalogService.GetCourseByIdAsync(id, cancellationToken)!;
 
-                // Batch rating summaries and enrollment counts (one query each) instead of
-                // N+1 queries per course. Saves ~780 round trips to the database.
-                var ratingSummaries = await _ratingService.GetCourseRatingSummariesAsync(courseIds, cancellationToken);
-                var enrollmentCounts = await GetEnrollmentCountsAsync(courseIds, cancellationToken);
+        public Task<IEnumerable<CourseDTO>> GetInstructorCoursesAsync(string instructorId, CancellationToken cancellationToken = default)
+            => _catalogService.GetInstructorCoursesAsync(instructorId, cancellationToken);
 
-                var courseDTOs = new List<CourseDTO>();
+        public Task<IEnumerable<CourseDTO>> GetLatestInstructorCoursesAsync(string instructorId, int? count = null, CancellationToken cancellationToken = default)
+            => _catalogService.GetLatestInstructorCoursesAsync(instructorId, count, cancellationToken);
 
-                foreach (var course in courses)
-                {
-                    var courseDto = await MapToCourseDTOAsync(
-                        course,
-                        cancellationToken,
-                        ratingSummaries,
-                        enrollmentCounts,
-                        includeCurriculum: false);
+        public Task<IEnumerable<CourseDTO>> GetCoursesWithCategoryAsync(int categoryId, CancellationToken cancellationToken = default)
+            => _catalogService.GetCoursesWithCategoryAsync(categoryId, cancellationToken);
 
-                    // Keep the summary fields (Duration, TotalLectures, ratings, enrollment count)
-                    // but drop the full curriculum from the list response. The payload with
-                    // hundreds of courses × dozens of lectures is huge and slows the catalog.
-                    // Full Sections/Lectures are still returned by GetCourseByIdAsync.
-                    courseDto.Sections = new List<SectionDTO>();
+        public Task<IEnumerable<CourseDTO>> GetApprovedCoursesByInstructorAsync(string instructorId, int count, string? userId = null, CancellationToken cancellationToken = default)
+            => _catalogService.GetApprovedCoursesByInstructorAsync(instructorId, count, userId, cancellationToken);
 
-                    courseDTOs.Add(courseDto);
-                }
+        public Task<IEnumerable<CourseDTO>> GetApprovedCoursesByCategoriesAsync(List<int> categoryIds, int countPerCategory, string? userId = null, CancellationToken cancellationToken = default)
+            => _catalogService.GetApprovedCoursesByCategoriesAsync(categoryIds, countPerCategory, userId, cancellationToken);
 
-                return courseDTOs;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error getting all courses");
-                throw;
-            }
-        }
+        public Task<IEnumerable<CourseDTO>> GetApprovedCoursesByCategoryAsync(int categoryId, int count, string? userId = null, CancellationToken cancellationToken = default)
+            => _catalogService.GetApprovedCoursesByCategoryAsync(categoryId, count, userId, cancellationToken);
 
-        /// <summary>
-        /// Top-rated approved courses for the home page (server-side filtering/limiting).
-        /// </summary>
-        public async Task<IEnumerable<CourseDTO>> GetFeaturedCoursesAsync(int count = 8, string? userId = null, CancellationToken cancellationToken = default)
-        {
-            try
-            {
-                var courses = await _courseRepository.GetAllAsync(
-                    c => c.Status == Coursestatus.Approved,
-                    "Category",
-                    false,
-                    orderBy: q => q.OrderBy(c => c.Id),
-                    cancellationToken: cancellationToken);
-
-                var ids = courses.Select(c => c.Id).ToList();
-                var summaries = await _ratingService.GetCourseRatingSummariesAsync(ids, cancellationToken) ?? new Dictionary<int, CourseRatingSummaryDto>();
-                var enrollmentCounts = await GetEnrollmentCountsAsync(ids, cancellationToken) ?? new Dictionary<int, int>();
-
-                var enrolledCourseIds = new HashSet<int>();
-                if (!string.IsNullOrEmpty(userId))
-                {
-                    var userEnrollments = await _enrollmentRepository.GetUserEnrollmentsAsync(userId, cancellationToken);
-                    if (userEnrollments != null)
-                    {
-                        enrolledCourseIds = userEnrollments.Select(e => e.CourseId).ToHashSet();
-                    }
-                }
-
-                var featured = courses
-                    .OrderBy(c => enrolledCourseIds.Contains(c.Id) ? 1 : 0)
-                    .ThenByDescending(c => summaries.TryGetValue(c.Id, out var s) && s.TotalRatings > 0)
-                    .ThenByDescending(c => summaries.TryGetValue(c.Id, out var s) ? s.AverageRating : 0)
-                    .ThenByDescending(c => summaries.TryGetValue(c.Id, out var s) ? s.TotalRatings : 0)
-                    .ThenByDescending(c => c.CreatedAt)
-                    .Take(count);
-
-                return await MapSummaryDtosAsync(featured, summaries, enrollmentCounts, cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error getting featured courses");
-                throw;
-            }
-        }
-
-        /// <summary>
-        /// Newest approved courses for the home page (server-side filtering/limiting).
-        /// When userId is supplied, un-enrolled courses are prioritized.
-        /// </summary>
-        public async Task<IEnumerable<CourseDTO>> GetNewCoursesAsync(int count = 8, string? userId = null, CancellationToken cancellationToken = default)
-        {
-            try
-            {
-                var candidateCount = !string.IsNullOrEmpty(userId) ? Math.Max(count * 2, 24) : count;
-                var courses = await _courseRepository.GetAllAsync(
-                    c => c.Status == Coursestatus.Approved,
-                    "Category",
-                    false,
-                    orderBy: q => q.OrderByDescending(c => c.CreatedAt),
-                    take: candidateCount,
-                    cancellationToken: cancellationToken);
-
-                var enrolledCourseIds = new HashSet<int>();
-                if (!string.IsNullOrEmpty(userId))
-                {
-                    var userEnrollments = await _enrollmentRepository.GetUserEnrollmentsAsync(userId, cancellationToken);
-                    if (userEnrollments != null)
-                    {
-                        enrolledCourseIds = userEnrollments.Select(e => e.CourseId).ToHashSet();
-                    }
-                }
-
-                var limitedCourses = courses
-                    .OrderBy(c => enrolledCourseIds.Contains(c.Id) ? 1 : 0)
-                    .ThenByDescending(c => c.CreatedAt)
-                    .Take(count)
-                    .ToList();
-
-                var ids = limitedCourses.Select(c => c.Id).ToList();
-                var summaries = await _ratingService.GetCourseRatingSummariesAsync(ids, cancellationToken);
-                var enrollmentCounts = await GetEnrollmentCountsAsync(ids, cancellationToken);
-
-                return await MapSummaryDtosAsync(limitedCourses, summaries, enrollmentCounts, cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error getting new courses");
-                throw;
-            }
-        }
-
-        private async Task<Dictionary<int, int>> GetEnrollmentCountsAsync(List<int>? courseIds = null, CancellationToken cancellationToken = default)
-        {
-            var enrollments = (await _enrollmentRepository.GetAllAsync(
-                filter: courseIds != null && courseIds.Any() ? e => courseIds.Contains(e.CourseId) : null,
-                cancellationToken: cancellationToken))?.ToList() ?? new List<Enrollment>();
-            return enrollments
-                .GroupBy(e => e.CourseId)
-                .ToDictionary(g => g.Key, g => g.Count());
-        }
-
-        private async Task<List<CourseDTO>> MapSummaryDtosAsync(
-            IEnumerable<Course> courses,
-            Dictionary<int, CourseRatingSummaryDto> ratingSummaries,
-            Dictionary<int, int> enrollmentCounts,
-            CancellationToken cancellationToken = default)
-        {
-            var dtos = new List<CourseDTO>();
-            foreach (var course in courses)
-            {
-                var dto = await MapToCourseDTOAsync(course, cancellationToken, ratingSummaries, enrollmentCounts, includeCurriculum: false);
-                dto.Sections = new List<SectionDTO>();
-                dtos.Add(dto);
-            }
-            return dtos;
-        }
-
-        private static IEnumerable<Course> DiversifyEntitiesByInstructor(
-            IEnumerable<Course> courses,
-            ISet<int>? enrolledCourseIds = null)
-        {
-            if (courses == null) return Enumerable.Empty<Course>();
-            var list = courses as IList<Course> ?? courses.ToList();
-            if (list.Count <= 2)
-            {
-                return enrolledCourseIds != null && enrolledCourseIds.Count > 0
-                    ? list.OrderBy(c => enrolledCourseIds.Contains(c.Id) ? 1 : 0).ToList()
-                    : list;
-            }
-
-            if (enrolledCourseIds != null && enrolledCourseIds.Count > 0)
-            {
-                var unenrolled = list.Where(c => !enrolledCourseIds.Contains(c.Id)).ToList();
-                var enrolled = list.Where(c => enrolledCourseIds.Contains(c.Id)).ToList();
-                return InterleaveEntitiesByInstructor(unenrolled)
-                    .Concat(InterleaveEntitiesByInstructor(enrolled));
-            }
-
-            return InterleaveEntitiesByInstructor(list);
-        }
-
-        private static IEnumerable<Course> InterleaveEntitiesByInstructor(IList<Course> list)
-        {
-            if (list.Count <= 2) return list;
-
-            var groups = list
-                .GroupBy(c => !string.IsNullOrWhiteSpace(c.InstructorId)
-                    ? c.InstructorId.Trim()
-                    : (!string.IsNullOrWhiteSpace(c.Instructor?.FullName) ? c.Instructor.FullName.Trim() : c.Id.ToString()),
-                    StringComparer.OrdinalIgnoreCase)
-                .Select(g => g.ToList())
-                .ToList();
-
-            if (groups.Count <= 1) return list;
-
-            var result = new List<Course>(list.Count);
-            int maxCount = groups.Max(g => g.Count);
-
-            for (int round = 0; round < maxCount; round++)
-            {
-                foreach (var group in groups)
-                {
-                    if (round < group.Count)
-                    {
-                        result.Add(group[round]);
-                    }
-                }
-            }
-
-            return result;
-        }
-
-        /// <summary>
-        /// Gets course by ID
-        /// </summary>
-        public async Task<CourseDTO> GetCourseByIdAsync(int id, CancellationToken cancellationToken = default)
-        {
-            try
-            {
-                _logger.LogInformation("Getting course by ID: {CourseId}", id);
-
-                var course = await _courseRepository.GetCourseByIdAsync(id, false, cancellationToken);
-                if (course == null)
-                {
-                    _logger.LogWarning("Course not found. ID: {CourseId}", id);
-                    return null;
-                }
-
-                return await MapToCourseDTOAsync(course, cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error getting course by ID: {CourseId}", id);
-                throw;
-            }
-        }
-
-        /// <summary>
-        /// Gets instructor courses
-        /// </summary>
-        public async Task<IEnumerable<CourseDTO>> GetInstructorCoursesAsync(string instructorId, CancellationToken cancellationToken = default)
-        {
-            try
-            {
-                _logger.LogInformation("Getting courses for instructor ID: {InstructorId}", instructorId);
-
-                var courses = await _courseRepository.GetCoursesByInstructorAsync(instructorId, cancellationToken);
-                var courseDTOs = new List<CourseDTO>();
-
-                foreach (var course in courses)
-                {
-                    var courseDto = await MapToCourseDTOAsync(course, cancellationToken);
-                    courseDTOs.Add(courseDto);
-                }
-
-                return courseDTOs;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error getting courses for instructor ID: {InstructorId}", instructorId);
-                throw;
-            }
-        }
-
-        /// <summary>
-        /// Gets latest instructor courses
-        /// </summary>
-        public async Task<IEnumerable<CourseDTO>> GetLatestInstructorCoursesAsync(string instructorId, int? count = null, CancellationToken cancellationToken = default)
-        {
-            try
-            {
-                _logger.LogInformation("Getting latest courses for instructor ID: {InstructorId}, Count: {Count}",
-                    instructorId, count);
-
-                var courses = await _courseRepository.GetAllAsync(
-                    filter: c => c.InstructorId == instructorId && c.Status == Coursestatus.Approved,
-                    includeProperties: "Category,Sections.Lectures",
-                    orderBy: q => q.OrderByDescending(c => c.CreatedAt),
-                    take: count,
-                    cancellationToken: cancellationToken);
-
-                return courses.Select(c => _mapper.Map<CourseDTO>(c)).ToList();
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error getting latest courses for instructor ID: {InstructorId}", instructorId);
-                throw;
-            }
-        }
-
-        /// <summary>
-        /// Gets courses with category
-        /// </summary>
-        public async Task<IEnumerable<CourseDTO>> GetCoursesWithCategoryAsync(int categoryId, CancellationToken cancellationToken = default)
-        {
-            try
-            {
-                _logger.LogInformation("Getting courses for category ID: {CategoryId}", categoryId);
-
-                var courses = await _courseRepository.GetCoursesWithCategoryAsync(categoryId, cancellationToken);
-                return courses.Select(c => _mapper.Map<CourseDTO>(c)).ToList();
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error getting courses for category ID: {CategoryId}", categoryId);
-                throw;
-            }
-        }
-
-        /// <summary>
-        /// Gets approved courses by instructor
-        /// </summary>
-        public async Task<IEnumerable<CourseDTO>> GetApprovedCoursesByInstructorAsync(string instructorId, int count, string? userId = null, CancellationToken cancellationToken = default)
-        {
-            try
-            {
-                _logger.LogInformation("Getting {Count} approved courses for instructor ID: {InstructorId}",
-                    count, instructorId);
-
-                var courses = await _courseRepository.GetApprovedCoursesByInstructorAsync(instructorId, count, cancellationToken);
-
-                if (!string.IsNullOrEmpty(userId))
-                {
-                    var userEnrollments = await _enrollmentRepository.GetUserEnrollmentsAsync(userId, cancellationToken);
-                    if (userEnrollments != null)
-                    {
-                        var enrolledCourseIds = userEnrollments.Select(e => e.CourseId).ToHashSet();
-                        courses = courses.OrderBy(c => enrolledCourseIds.Contains(c.Id) ? 1 : 0);
-                    }
-                }
-
-                var ids = courses.Select(c => c.Id).ToList();
-                var summaries = await _ratingService.GetCourseRatingSummariesAsync(ids, cancellationToken) ?? new Dictionary<int, CourseRatingSummaryDto>();
-                var enrollmentCounts = await GetEnrollmentCountsAsync(ids, cancellationToken) ?? new Dictionary<int, int>();
-
-                return await MapSummaryDtosAsync(courses, summaries, enrollmentCounts, cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error getting approved courses for instructor ID: {InstructorId}", instructorId);
-                throw;
-            }
-        }
-
-        /// <summary>
-        /// Gets approved courses by categories
-        /// </summary>
-        public async Task<IEnumerable<CourseDTO>> GetApprovedCoursesByCategoriesAsync(List<int> categoryIds, int countPerCategory, string? userId = null, CancellationToken cancellationToken = default)
-        {
-            try
-            {
-                _logger.LogInformation("Getting approved courses for {CategoryCount} categories", categoryIds.Count);
-
-                var courses = await _courseRepository.GetApprovedCoursesByCategoriesAsync(categoryIds, countPerCategory, cancellationToken);
-
-                var enrolledCourseIds = new HashSet<int>();
-                if (!string.IsNullOrEmpty(userId))
-                {
-                    var userEnrollments = await _enrollmentRepository.GetUserEnrollmentsAsync(userId, cancellationToken);
-                    if (userEnrollments != null)
-                    {
-                        enrolledCourseIds = userEnrollments.Select(e => e.CourseId).ToHashSet();
-                    }
-                }
-
-                // Diversify courses by instructor within each category
-                var diversifiedCourses = courses
-                    .GroupBy(c => c.CategoryId)
-                    .SelectMany(g => DiversifyEntitiesByInstructor(g, enrolledCourseIds).Take(countPerCategory > 0 ? countPerCategory : int.MaxValue))
-                    .ToList();
-
-                var ids = diversifiedCourses.Select(c => c.Id).ToList();
-                var summaries = await _ratingService.GetCourseRatingSummariesAsync(ids, cancellationToken) ?? new Dictionary<int, CourseRatingSummaryDto>();
-                var enrollmentCounts = await GetEnrollmentCountsAsync(ids, cancellationToken) ?? new Dictionary<int, int>();
-
-                // Summary-only DTOs (no curriculum) to keep the catalog light and fast.
-                return await MapSummaryDtosAsync(diversifiedCourses, summaries, enrollmentCounts, cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error getting approved courses by categories");
-                throw;
-            }
-        }
-
-        /// <summary>
-        /// Gets approved courses by category
-        /// </summary>
-        public async Task<IEnumerable<CourseDTO>> GetApprovedCoursesByCategoryAsync(int categoryId, int count, string? userId = null, CancellationToken cancellationToken = default)
-        {
-            try
-            {
-                var fetchCount = count > 0 ? Math.Max(count * 2, 30) : 50;
-                var courses = await _courseRepository.GetApprovedCoursesByCategoryAsync(categoryId, fetchCount, cancellationToken);
-
-                var enrolledCourseIds = new HashSet<int>();
-                if (!string.IsNullOrEmpty(userId))
-                {
-                    var userEnrollments = await _enrollmentRepository.GetUserEnrollmentsAsync(userId, cancellationToken);
-                    if (userEnrollments != null)
-                    {
-                        enrolledCourseIds = userEnrollments.Select(e => e.CourseId).ToHashSet();
-                    }
-                }
-
-                courses = DiversifyEntitiesByInstructor(courses, enrolledCourseIds);
-                if (count > 0)
-                {
-                    courses = courses.Take(count);
-                }
-
-                var ids = courses.Select(c => c.Id).ToList();
-                var summaries = await _ratingService.GetCourseRatingSummariesAsync(ids, cancellationToken) ?? new Dictionary<int, CourseRatingSummaryDto>();
-                var enrollmentCounts = await GetEnrollmentCountsAsync(ids, cancellationToken) ?? new Dictionary<int, int>();
-
-                return await MapSummaryDtosAsync(courses, summaries, enrollmentCounts, cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error getting approved courses for category ID: {CategoryId}", categoryId);
-                throw;
-            }
-        }
-
-        /// <summary>
-        /// Retrieves recommended approved courses for a user based on categories of courses they are enrolled in, excluding courses they already own
-        /// </summary>
-        public async Task<IEnumerable<CourseDTO>> GetRecommendedCoursesAsync(string userId, int count = 12, CancellationToken cancellationToken = default)
-        {
-            try
-            {
-                _logger.LogInformation("Getting recommended courses for user ID: {UserId} with max count: {Count}", userId, count);
-
-                if (string.IsNullOrEmpty(userId))
-                {
-                    return Enumerable.Empty<CourseDTO>();
-                }
-
-                var enrollments = await _enrollmentRepository.GetUserEnrollmentsAsync(userId, cancellationToken);
-                if (enrollments == null || !enrollments.Any())
-                {
-                    _logger.LogInformation("User {UserId} has no enrollments for recommendations", userId);
-                    return Enumerable.Empty<CourseDTO>();
-                }
-
-                var enrolledCourseIds = enrollments.Select(e => e.CourseId).ToList();
-                var categoryIds = enrollments
-                    .Where(e => e.Course != null && e.Course.CategoryId > 0)
-                    .Select(e => e.Course.CategoryId)
-                    .Distinct()
-                    .ToList();
-
-                if (!categoryIds.Any())
-                {
-                    _logger.LogInformation("User {UserId} enrollments have no associated categories", userId);
-                    return Enumerable.Empty<CourseDTO>();
-                }
-
-                var candidateCourses = await _courseRepository.GetRecommendedCoursesAsync(categoryIds, enrolledCourseIds, count, cancellationToken);
-                var courseList = candidateCourses?.ToList() ?? new List<Course>();
-
-                if (!courseList.Any())
-                {
-                    return Enumerable.Empty<CourseDTO>();
-                }
-
-                var ids = courseList.Select(c => c.Id).ToList();
-                var summaries = await _ratingService.GetCourseRatingSummariesAsync(ids, cancellationToken);
-                var enrollmentCounts = await GetEnrollmentCountsAsync(ids, cancellationToken);
-
-                var dtos = await MapSummaryDtosAsync(courseList, summaries, enrollmentCounts, cancellationToken);
-
-                // Prioritize higher ratings, then newer courses
-                return dtos.OrderByDescending(c => c.AverageRating > 0)
-                           .ThenByDescending(c => c.AverageRating)
-                           .ThenByDescending(c => c.CreatedAt)
-                           .Take(count)
-                           .ToList();
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error getting recommended courses for user ID: {UserId}", userId);
-                throw;
-            }
-        }
+        public Task<IEnumerable<CourseDTO>> GetRecommendedCoursesAsync(string userId, int count = 12, CancellationToken cancellationToken = default)
+            => _catalogService.GetRecommendedCoursesAsync(userId, count, cancellationToken);
 
         #endregion
         #region Lecture Resources Operations
@@ -2037,15 +1566,8 @@ namespace EduLab_Application.Services
         /// <summary>
         /// Calculates total duration from sections
         /// </summary>
-        private int CalculateTotalDuration(IEnumerable<Section> sections)
-        {
-            if (sections == null || !sections.Any())
-                return 0;
-
-            return sections
-                .SelectMany(s => s.Lectures ?? new List<Lecture>())
-                .Sum(l => l.Duration);
-        }
+        private int CalculateTotalDuration(IEnumerable<Section>? sections)
+            => CourseCatalogService.CalculateTotalDuration(sections);
 
         /// <summary>
         /// Calculates lectures duration asynchronously
@@ -2075,92 +1597,13 @@ namespace EduLab_Application.Services
         /// <summary>
         /// Maps Course entity to CourseDTO with instructor information
         /// </summary>
-        private async Task<CourseDTO> MapToCourseDTOAsync(
+        private Task<CourseDTO> MapToCourseDTOAsync(
             Course course,
             CancellationToken cancellationToken = default,
             Dictionary<int, CourseRatingSummaryDto>? ratingSummaries = null,
             Dictionary<int, int>? enrollmentCounts = null,
             bool includeCurriculum = true)
-        {
-            try
-            {
-                var instructor = course.Instructor ?? await _userManager.FindByIdAsync(course.InstructorId);
-                // Use the stored course duration as a fallback when sections aren't loaded
-                // (e.g. light list endpoints), so the UI never shows 0:00:00.
-                var totalDuration = course.Sections != null && course.Sections.Count > 0
-                    ? CalculateTotalDuration(course.Sections)
-                    : course.Duration;
-
-                var courseDto = _mapper.Map<CourseDTO>(course);
-                courseDto.Duration = totalDuration;
-                courseDto.TotalLectures = course.Sections?.Sum(s => s.Lectures?.Count ?? 0) ?? 0;
-
-                // Fetch rating data (batched when a summaries dictionary is provided)
-                CourseRatingSummaryDto? ratingSummary = null;
-                if (ratingSummaries != null)
-                {
-                    ratingSummaries.TryGetValue(course.Id, out ratingSummary);
-                }
-                else
-                {
-                    ratingSummary = await _ratingService.GetCourseRatingSummaryAsync(course.Id);
-                }
-
-                if (ratingSummary != null)
-                {
-                    courseDto.AverageRating = ratingSummary.AverageRating;
-                    courseDto.TotalRatings = ratingSummary.TotalRatings;
-                    courseDto.RatingDistribution = ratingSummary.RatingDistribution;
-                }
-
-                // Fetch the number of enrolled students (batched when a counts dictionary is provided)
-                if (enrollmentCounts != null)
-                {
-                    enrollmentCounts.TryGetValue(course.Id, out var batchedCount);
-                    courseDto.EnrollmentCount = batchedCount;
-                }
-                else
-                {
-                    var enrollments = await _enrollmentRepository.GetAllAsync(e => e.CourseId == course.Id, cancellationToken: cancellationToken);
-                    courseDto.EnrollmentCount = enrollments?.Count() ?? 0;
-                }
-
-                // Map instructor information
-                if (instructor != null)
-                {
-                    courseDto.InstructorName = instructor.FullName ?? "غير متوفر";
-                    courseDto.InstructorAbout = instructor.About ?? "غير متوفر";
-                    courseDto.InstructorTitle = instructor.Title ?? "غير متوفر";
-                    courseDto.InstructorSubjects = instructor.Subjects ?? new List<string> { "غير متوفر" };
-
-                    var instructorImage = instructor.ProfileImageUrl;
-                    courseDto.ProfileImageUrl = instructorImage;
-                }
-
-                // Map sections and lectures
-                if (includeCurriculum && course.Sections != null)
-                {
-                    courseDto.Sections = _mapper.Map<List<SectionDTO>>(course.Sections);
-
-                    // Add the resources for each lecture
-                    foreach (var sectionDto in courseDto.Sections)
-                    {
-                        foreach (var lectureDto in sectionDto.Lectures)
-                        {
-                            var resources = await _courseRepository.GetLectureResourcesAsync(lectureDto.Id, cancellationToken);
-                            lectureDto.Resources = _mapper.Map<List<LectureResourceDTO>>(resources);
-                        }
-                    }
-                }
-
-                return courseDto;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error mapping course to DTO. Course ID: {CourseId}", course.Id);
-                throw;
-            }
-        }
+            => _catalogService.MapToCourseDTOAsync(course, cancellationToken, ratingSummaries, enrollmentCounts, includeCurriculum);
 
         /// <summary>
         /// Maps CourseCreateDTO to Course entity

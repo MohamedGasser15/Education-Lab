@@ -1,21 +1,38 @@
-@model List<EduLab_MVC.Models.DTOs.Payment.AdminRefundRequestDto>
+@model List<EduLab_Contracts.DTOs.Payment.AdminRefundRequestDto>
 
 @{
     ViewData["Title"] = Localizer["ManageRefundRequests"];
     var isArabic = CultureInfo.CurrentUICulture.Name.StartsWith("ar");
     var canManage = User.HasClaim(c => c.Type == "ManageRefunds");
-}<link rel="stylesheet" href="~/css/Admin/users.css">
+}
 <style>
     .premium-badge {
         display: inline-flex;
         align-items: center;
-        gap: 0.5rem;
-        padding: 0.5rem 1rem;
-        border-radius: 12px;
-        font-size: 0.75rem;
+        gap: 0.375rem;
+        padding: 0.35rem 0.75rem;
+        border-radius: 10px;
+        font-size: 0.72rem;
         font-weight: 800;
-        letter-spacing: 0.025em;
+        letter-spacing: 0.02em;
+        white-space: nowrap;
         transition: all 0.3s;
+    }
+
+    .action-btn {
+        width: 2rem;
+        height: 2rem;
+        border-radius: 10px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.2s;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        flex-shrink: 0;
+    }
+
+    .action-btn:hover {
+        transform: translateY(-1px);
     }
 
     .badge-pending {
@@ -101,6 +118,7 @@
     .pagination-btn.disabled {
         opacity: 0.4;
         cursor: not-allowed;
+        pointer-events: none;
     }
 
     /* ========== MOBILE: table turns into cards ========== */
@@ -198,9 +216,9 @@
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6 mb-8">
         <div class="glass-card p-4 md:p-6 rounded-3xl relative overflow-hidden group hover:scale-[1.02] transition-all duration-500">
             <div class="absolute -right-4 -top-4 w-24 h-24 bg-primary-600/10 rounded-full blur-2xl"></div>
-            <div class="flex items-center justify-between mb-3">
-                <p class="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest">@Localizer["TotalRefundRequests"]</p>
-                <span class="w-10 h-10 rounded-xl bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center"><i class="fas fa-receipt"></i></span>
+            <div class="flex items-center justify-between gap-2 mb-3">
+                <p class="text-[11px] sm:text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider min-w-0 leading-snug">@Localizer["TotalRefundRequests"]</p>
+                <span class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0"><i class="fas fa-receipt"></i></span>
             </div>
             <h3 class="text-2xl md:text-3xl font-black text-gray-900 dark:text-white tabular-nums">@Model.Count</h3>
             <p class="text-[10px] text-gray-400 mt-2 font-medium">@Localizer["AllSubmittedApplications"]</p>
@@ -208,9 +226,9 @@
 
         <div class="glass-card p-4 md:p-6 rounded-3xl relative overflow-hidden group hover:scale-[1.02] transition-all duration-500">
             <div class="absolute -right-4 -top-4 w-24 h-24 bg-amber-500/10 rounded-full blur-2xl"></div>
-            <div class="flex items-center justify-between mb-3">
-                <p class="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest">@Localizer["PendingRefunds"]</p>
-                <span class="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 flex items-center justify-center"><i class="fas fa-clock"></i></span>
+            <div class="flex items-center justify-between gap-2 mb-3">
+                <p class="text-[11px] sm:text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider min-w-0 leading-snug">@Localizer["PendingRefunds"]</p>
+                <span class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0"><i class="fas fa-clock"></i></span>
             </div>
             <h3 class="text-2xl md:text-3xl font-black text-gray-900 dark:text-white tabular-nums">@Model.Count(r => r.Status == SD.RefundStatusPending)</h3>
             <p class="text-[10px] text-amber-500 mt-2 font-bold"><i class="fas fa-circle text-[6px] ms-1"></i> @Localizer["NeedsDecision"]</p>
@@ -218,9 +236,9 @@
 
         <div class="glass-card p-4 md:p-6 rounded-3xl relative overflow-hidden group hover:scale-[1.02] transition-all duration-500">
             <div class="absolute -right-4 -top-4 w-24 h-24 bg-emerald-500/10 rounded-full blur-2xl"></div>
-            <div class="flex items-center justify-between mb-3">
-                <p class="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest">@Localizer["ApprovedRefunds"]</p>
-                <span class="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center"><i class="fas fa-check-double"></i></span>
+            <div class="flex items-center justify-between gap-2 mb-3">
+                <p class="text-[11px] sm:text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider min-w-0 leading-snug">@Localizer["ApprovedRefunds"]</p>
+                <span class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0"><i class="fas fa-check-double"></i></span>
             </div>
             <h3 class="text-2xl md:text-3xl font-black text-gray-900 dark:text-white tabular-nums">@Model.Count(r => r.Status == SD.RefundStatusAccepted)</h3>
             <p class="text-[10px] text-emerald-500 mt-2 font-bold"><i class="fas fa-circle text-[6px] ms-1"></i> @Localizer["JoinedAcademy"]</p>
@@ -228,30 +246,54 @@
 
         <div class="glass-card p-4 md:p-6 rounded-3xl relative overflow-hidden group hover:scale-[1.02] transition-all duration-500">
             <div class="absolute -right-4 -top-4 w-24 h-24 bg-rose-500/10 rounded-full blur-2xl"></div>
-            <div class="flex items-center justify-between mb-3">
-                <p class="text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-widest">@Localizer["RejectedRefunds"]</p>
-                <span class="w-10 h-10 rounded-xl bg-rose-100 dark:bg-rose-900/40 text-rose-600 dark:text-rose-400 flex items-center justify-center"><i class="fas fa-times-circle"></i></span>
+            <div class="flex items-center justify-between gap-2 mb-3">
+                <p class="text-[11px] sm:text-xs font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider min-w-0 leading-snug">@Localizer["RejectedRefunds"]</p>
+                <span class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-rose-100 dark:bg-rose-900/40 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0"><i class="fas fa-times-circle"></i></span>
             </div>
             <h3 class="text-2xl md:text-3xl font-black text-gray-900 dark:text-white tabular-nums">@Model.Count(r => r.Status == SD.RefundStatusRejected)</h3>
             <p class="text-[10px] text-rose-500 mt-2 font-bold"><i class="fas fa-circle text-[6px] ms-1"></i> @Localizer["NotAccepted"]</p>
         </div>
     </div>
 
+    <!-- Filters -->
+    @if (Model.Any())
+    {
+        <div class="glass-card rounded-3xl p-4 md:p-5">
+            <div class="flex flex-col md:flex-row items-stretch md:items-center gap-3">
+                <div class="relative flex-1">
+                    <i class="fas fa-search absolute @(isArabic ? "right-4" : "left-4") top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
+                    <input type="text" id="refund-search-input"
+                           placeholder="@Localizer["Search"]..."
+                           class="w-full @(isArabic ? "pr-11 pl-4" : "pl-11 pr-4") py-2.5 bg-gray-50 dark:bg-white/5 border border-gray-100 dark:border-white/10 rounded-2xl focus:ring-2 focus:ring-primary-600 outline-none dark:text-white placeholder-gray-400 text-sm transition-all" />
+                </div>
+                <select id="refund-status-filter" class="w-full md:w-48 px-4 py-2.5 bg-gray-50 dark:bg-slate-800 border border-gray-100 dark:border-white/10 rounded-2xl focus:ring-2 focus:ring-primary-600 outline-none dark:text-white font-bold text-sm transition-all">
+                    <option value="">@Localizer["AllStatuses"]</option>
+                    <option value="@SD.RefundStatusPending">@Localizer["PendingRefunds"]</option>
+                    <option value="@SD.RefundStatusAccepted">@Localizer["ApprovedRefunds"]</option>
+                    <option value="@SD.RefundStatusRejected">@Localizer["RejectedRefunds"]</option>
+                </select>
+                <button type="button" id="refund-reset-filters" class="w-full md:w-auto px-5 py-2.5 rounded-2xl bg-gray-100 dark:bg-white/5 text-gray-600 dark:text-gray-300 font-bold text-sm hover:bg-primary-600 hover:text-white transition-all duration-300">
+                    <i class="fas fa-undo-alt me-1.5"></i> @Localizer["Reset"]
+                </button>
+            </div>
+        </div>
+    }
+
     <!-- Requests Table -->
     <div class="glass-card rounded-3xl overflow-hidden">
-        <div class="overflow-x-auto">
-            <table class="refunds-table w-full border-collapse">
+        <div class="w-full overflow-x-auto" style="-webkit-overflow-scrolling:touch;">
+            <table class="refunds-table w-full border-collapse table-auto">
                 <thead>
-                    <tr class="bg-white/40 dark:bg-slate-900/40 border-b border-white/20 dark:border-white/10">
-                        <th class="px-6 py-5 text-sm font-bold text-slate-600 dark:text-slate-300">@Localizer["StudentLabel"]</th>
-                        <th class="px-6 py-5 text-sm font-bold text-slate-600 dark:text-slate-300">@Localizer["CourseHeader"]</th>
-                        <th class="px-6 py-5 text-sm font-bold text-slate-600 dark:text-slate-300">@Localizer["RefundAmount"]</th>
-                        <th class="px-6 py-5 text-sm font-bold text-slate-600 dark:text-slate-300">@Localizer["RefundRequestReasonLabel"]</th>
-                        <th class="px-6 py-5 text-sm font-bold text-slate-600 dark:text-slate-300">@Localizer["RefundRequestDate"]</th>
-                        <th class="px-6 py-5 text-sm font-bold text-slate-600 dark:text-slate-300 text-center">@Localizer["Status"]</th>
+                    <tr class="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider bg-gray-50/70 dark:bg-slate-900/40 border-b border-gray-100 dark:border-white/10">
+                        <th class="px-3 py-3.5 text-start">@Localizer["StudentLabel"]</th>
+                        <th class="px-3 py-3.5 text-start">@Localizer["CourseHeader"]</th>
+                        <th class="px-3 py-3.5 text-start whitespace-nowrap">@Localizer["RefundAmount"]</th>
+                        <th class="px-3 py-3.5 text-start">@Localizer["RefundRequestReasonLabel"]</th>
+                        <th class="px-3 py-3.5 text-start whitespace-nowrap">@Localizer["RefundRequestDate"]</th>
+                        <th class="px-3 py-3.5 text-center whitespace-nowrap">@Localizer["Status"]</th>
                         @if (canManage)
                         {
-                            <th class="px-6 py-5 text-sm font-bold text-slate-600 dark:text-slate-300 text-center">@Localizer["Actions"]</th>
+                            <th class="px-3 py-3.5 text-center w-px whitespace-nowrap">@Localizer["Actions"]</th>
                         }
                     </tr>
                 </thead>
@@ -273,44 +315,64 @@
                     {
                         @foreach (var request in Model)
                         {
-                            <tr data-request-id="@request.Id" class="hover:bg-white/30 dark:hover:bg-slate-800/20 transition-colors">
-                            <td class="px-6 py-5" data-label="@Localizer["StudentLabel"]">
-                                <div class="flex items-center gap-3">
-                                        <div class="w-11 h-11 rounded-xl bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center text-blue-600 dark:text-blue-400 font-bold shrink-0">
+                            <tr data-request-id="@request.Id"
+                                data-status="@request.Status"
+                                data-search="@($"{request.UserName} {request.UserEmail} {request.CourseTitle} {request.Reason}".ToLowerInvariant())"
+                                class="hover:bg-white/30 dark:hover:bg-slate-800/20 transition-colors">
+                                <td class="px-3 py-3.5 max-w-[170px]" data-label="@Localizer["StudentLabel"]">
+                                    <div class="flex items-center gap-2.5 min-w-0">
+                                        <div class="w-9 h-9 rounded-xl bg-blue-100 dark:bg-blue-900/40 flex items-center justify-center text-blue-600 dark:text-blue-400 font-bold text-xs shrink-0">
                                             @(request.UserName.Length > 0 ? request.UserName.Substring(0, 1).ToUpper() : "?")
                                         </div>
-                                        <div>
-                                            <p class="font-bold text-slate-800 dark:text-white text-sm line-clamp-1">@request.UserName</p>
-                                            <p class="text-xs text-slate-400 font-mono">@request.UserEmail</p>
+                                        <div class="min-w-0">
+                                            <p class="font-bold text-slate-800 dark:text-white text-xs sm:text-sm truncate" title="@request.UserName">@request.UserName</p>
+                                            @if (!string.Equals(request.UserName, request.UserEmail, StringComparison.OrdinalIgnoreCase))
+                                            {
+                                                <p class="text-[11px] text-slate-400 font-mono truncate" title="@request.UserEmail">@request.UserEmail</p>
+                                            }
                                         </div>
                                     </div>
                                 </td>
-                                <td class="px-6 py-5" data-label="@Localizer["CourseHeader"]">
-                                    <div class="flex items-center gap-3 max-w-xs">
-                                        <div class="w-12 h-12 rounded-xl overflow-hidden flex-shrink-0 border-2 border-white dark:border-slate-700 shadow-sm">
-                                            <img src="@(string.IsNullOrEmpty(request.CourseThumbnail) ? "/images/default-course.jpg" : request.CourseThumbnail)"
-                                                 alt="@request.CourseTitle" class="w-full h-full object-cover" />
-                                        </div>
-                                        <p class="font-bold text-slate-800 dark:text-white text-sm line-clamp-2">@request.CourseTitle</p>
+                                <td class="px-3 py-3.5 max-w-[180px]" data-label="@Localizer["CourseHeader"]">
+                                    <div class="flex items-center gap-2.5 min-w-0">
+                                        @if (!string.IsNullOrEmpty(request.CourseThumbnail))
+                                        {
+                                            <div class="w-10 h-10 rounded-xl overflow-hidden shrink-0 border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800">
+                                                <img src="@request.CourseThumbnail"
+                                                     alt="@request.CourseTitle"
+                                                     class="w-full h-full object-cover"
+                                                     onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" />
+                                                <div class="w-full h-full items-center justify-center text-slate-400" style="display:none;">
+                                                    <i class="fas fa-book-open text-xs"></i>
+                                                </div>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div class="w-10 h-10 rounded-xl shrink-0 border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400">
+                                                <i class="fas fa-book-open text-xs"></i>
+                                            </div>
+                                        }
+                                        <p class="font-bold text-slate-800 dark:text-white text-xs sm:text-sm line-clamp-2 min-w-0" title="@request.CourseTitle">@request.CourseTitle</p>
                                     </div>
                                 </td>
-                                <td class="px-6 py-5" data-label="@Localizer["RefundAmount"]">
-                                    <span class="text-base font-black text-slate-900 dark:text-white" dir="ltr">@request.Amount.ToString("N0") @Localizer["EGP"]</span>
+                                <td class="px-3 py-3.5 whitespace-nowrap" data-label="@Localizer["RefundAmount"]">
+                                    <span class="text-sm font-black text-slate-900 dark:text-white" dir="ltr">@request.Amount.ToString("N0") @Localizer["EGP"]</span>
                                 </td>
-                                <td class="px-6 py-5" data-label="@Localizer["RefundRequestReasonLabel"]">
-                                    <p class="text-sm text-slate-600 dark:text-slate-300 line-clamp-2 max-w-[200px]" title="@request.Reason">@(string.IsNullOrEmpty(request.Reason) ? "-" : request.Reason)</p>
+                                <td class="px-3 py-3.5 max-w-[160px]" data-label="@Localizer["RefundRequestReasonLabel"]">
+                                    <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 line-clamp-2" title="@request.Reason">@(string.IsNullOrEmpty(request.Reason) ? "-" : request.Reason)</p>
                                     @if (request.Status == SD.RefundStatusRejected && !string.IsNullOrEmpty(request.RejectionReason))
                                     {
-                                        <p class="text-xs text-rose-500 mt-1 font-medium max-w-[200px] line-clamp-1" title="@request.RejectionReason">
+                                        <p class="text-[11px] text-rose-500 mt-1 font-medium line-clamp-1" title="@request.RejectionReason">
                                             <i class="fas fa-ban me-1"></i> @request.RejectionReason
                                         </p>
                                     }
                                 </td>
-                                <td class="px-6 py-5" data-label="@Localizer["RefundRequestDate"]">
-                                    <div class="text-sm font-semibold text-slate-700 dark:text-slate-300">@request.CreatedAt.ToString("dd MMM yyyy")</div>
-                                    <div class="text-xs text-slate-400 mt-1">@request.CreatedAt.ToString("HH:mm")</div>
+                                <td class="px-3 py-3.5 whitespace-nowrap" data-label="@Localizer["RefundRequestDate"]">
+                                    <div class="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300">@request.CreatedAt.ToString("dd MMM yyyy")</div>
+                                    <div class="text-[11px] text-slate-400 mt-0.5">@request.CreatedAt.ToString("HH:mm")</div>
                                 </td>
-                                <td class="px-6 py-5 text-center" data-label="@Localizer["Status"]">
+                                <td class="px-3 py-3.5 text-center whitespace-nowrap" data-label="@Localizer["Status"]">
                                     @switch (request.Status)
                                     {
                                         case "pending":
@@ -329,17 +391,19 @@
                                 </td>
                                 @if (canManage)
                                 {
-                                    <td class="px-6 py-5 text-center td-actions" data-label="">
+                                    <td class="px-3 py-3.5 text-center td-actions w-px whitespace-nowrap" data-label="">
                                         @if (request.Status == SD.RefundStatusPending)
                                         {
-                                            <div class="flex items-center justify-center gap-2">
+                                            <div class="flex items-center justify-center gap-1.5">
                                                 <button type="button" data-action="approve" data-id="@request.Id" data-user="@request.UserName" data-course="@request.CourseTitle" data-amount="@request.Amount.ToString("N0")"
-                                                        class="inline-flex items-center gap-1.5 px-4 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl font-bold text-xs transition-all duration-300 shadow-md shadow-emerald-500/25 hover:-translate-y-0.5">
-                                                    <i class="fas fa-check text-sm"></i> @Localizer["ApproveRefund"]
+                                                        title="@Localizer["ApproveRefund"]"
+                                                        class="action-btn bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500 hover:text-white">
+                                                    <i class="fas fa-check text-xs"></i>
                                                 </button>
                                                 <button type="button" data-action="reject" data-id="@request.Id" data-course="@request.CourseTitle" data-amount="@request.Amount.ToString("N0")"
-                                                        class="inline-flex items-center gap-1.5 px-4 py-2.5 bg-rose-500 hover:bg-rose-600 text-white rounded-xl font-bold text-xs transition-all duration-300 shadow-md shadow-rose-500/25 hover:-translate-y-0.5">
-                                                    <i class="fas fa-times text-sm"></i> @Localizer["RejectAction"]
+                                                        title="@Localizer["RejectAction"]"
+                                                        class="action-btn bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500 hover:text-white">
+                                                    <i class="fas fa-times text-xs"></i>
                                                 </button>
                                             </div>
                                         }
@@ -351,6 +415,16 @@
                                 }
                             </tr>
                         }
+                        <tr id="refund-filter-empty" style="display:none;">
+                            <td colspan="@(canManage ? 7 : 6)" class="px-6 py-16 text-center">
+                                <div class="flex flex-col items-center justify-center text-center space-y-3">
+                                    <div class="w-16 h-16 bg-slate-100 dark:bg-slate-800/50 rounded-full flex items-center justify-center">
+                                        <i class="fas fa-search text-2xl text-slate-400"></i>
+                                    </div>
+                                    <p class="text-sm font-black text-gray-500 dark:text-gray-400">@Localizer["NoDataAvailable"]</p>
+                                </div>
+                            </td>
+                        </tr>
                     }
                 </tbody>
             </table>
@@ -377,7 +451,7 @@
 
                     <div class="h-8 w-px bg-gray-200 dark:bg-white/10 hidden sm:block"></div>
 
-                    <select id="rows-per-page" class="px-3 py-2 bg-white dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-xl text-xs font-black text-gray-600 dark:text-gray-300 focus:ring-2 focus:ring-primary-600 outline-none transition-all">
+                    <select id="rows-per-page" class="px-3 py-2 bg-white dark:bg-slate-800 border border-gray-200 dark:border-white/10 rounded-xl text-xs font-black text-gray-600 dark:text-gray-200 focus:ring-2 focus:ring-primary-600 outline-none transition-all">
                         <option value="5" selected>5 @Localizer["PerPage"]</option>
                         <option value="10">10 @Localizer["PerPage"]</option>
                         <option value="20">20 @Localizer["PerPage"]</option>
@@ -514,40 +588,77 @@
             });
         })();
 
-        // ========== Pagination ==========
+        // ========== Filtering & Pagination ==========
         document.addEventListener('DOMContentLoaded', function () {
-            const filteredRows = Array.from(document.querySelectorAll('.refunds-table tbody tr[data-request-id]'));
-            if (!filteredRows.length) return;
+            const allRows = Array.from(document.querySelectorAll('.refunds-table tbody tr[data-request-id]'));
+            if (!allRows.length) return;
 
+            let filteredRows = [...allRows];
             let currentPage = 1;
             let rowsPerPage = 5;
+
+            const searchInput = document.getElementById('refund-search-input');
+            const statusFilter = document.getElementById('refund-status-filter');
+            const resetBtn = document.getElementById('refund-reset-filters');
+            const emptyFilterRow = document.getElementById('refund-filter-empty');
 
             function renderPagination() {
                 const totalPages = Math.ceil(filteredRows.length / rowsPerPage);
                 const container = document.getElementById('pagination-numbers');
+                const prevBtn = document.getElementById('prev-page');
+                const nextBtn = document.getElementById('next-page');
                 if (!container) return;
                 container.innerHTML = '';
 
-                for (let i = 1; i <= totalPages; i++) {
+                function addPage(i) {
                     const btn = document.createElement('button');
+                    btn.type = 'button';
                     btn.className = `pagination-btn ${i === currentPage ? 'active' : ''}`;
                     btn.textContent = i;
                     btn.onclick = function () { currentPage = i; updateUI(); };
                     container.appendChild(btn);
                 }
 
-                const prevBtn = document.getElementById('prev-page');
-                const nextBtn = document.getElementById('next-page');
-                if (prevBtn) prevBtn.classList.toggle('disabled', currentPage === 1);
-                if (nextBtn) nextBtn.classList.toggle('disabled', currentPage === totalPages || totalPages === 0);
+                function addEllipsis() {
+                    const el = document.createElement('span');
+                    el.className = 'px-2 py-1 text-slate-400 font-bold select-none';
+                    el.textContent = '...';
+                    container.appendChild(el);
+                }
+
+                if (totalPages === 0) {
+                    if (prevBtn) { prevBtn.classList.add('disabled'); prevBtn.disabled = true; }
+                    if (nextBtn) { nextBtn.classList.add('disabled'); nextBtn.disabled = true; }
+                    return;
+                }
+
+                addPage(1);
+                const startPage = Math.max(2, currentPage - 1);
+                const endPage = Math.min(totalPages - 1, currentPage + 1);
+                if (startPage > 2) addEllipsis();
+                for (let i = startPage; i <= endPage; i++) addPage(i);
+                if (endPage < totalPages - 1) addEllipsis();
+                if (totalPages > 1) addPage(totalPages);
+
+                if (prevBtn) {
+                    const isFirst = currentPage === 1;
+                    prevBtn.classList.toggle('disabled', isFirst);
+                    prevBtn.disabled = isFirst;
+                }
+                if (nextBtn) {
+                    const isLast = currentPage === totalPages;
+                    nextBtn.classList.toggle('disabled', isLast);
+                    nextBtn.disabled = isLast;
+                }
             }
 
             function updateUI() {
                 const start = (currentPage - 1) * rowsPerPage;
                 const end = start + rowsPerPage;
 
-                filteredRows.forEach(function (row) { row.style.display = 'none'; });
+                allRows.forEach(function (row) { row.style.display = 'none'; });
                 filteredRows.slice(start, end).forEach(function (row) { row.style.display = ''; });
+                if (emptyFilterRow) emptyFilterRow.style.display = filteredRows.length === 0 ? '' : 'none';
 
                 const fromEl = document.getElementById('showing-from');
                 const toEl = document.getElementById('showing-to');
@@ -559,6 +670,28 @@
                 renderPagination();
             }
 
+            function applyFilters() {
+                const term = (searchInput?.value || '').trim().toLowerCase();
+                const status = statusFilter?.value || '';
+
+                filteredRows = allRows.filter(function (row) {
+                    const rowSearch = row.getAttribute('data-search') || '';
+                    const rowStatus = row.getAttribute('data-status') || '';
+                    return (!term || rowSearch.includes(term)) && (!status || rowStatus === status);
+                });
+
+                currentPage = 1;
+                updateUI();
+            }
+
+            if (searchInput) searchInput.addEventListener('input', applyFilters);
+            if (statusFilter) statusFilter.addEventListener('change', applyFilters);
+            if (resetBtn) resetBtn.addEventListener('click', function () {
+                if (searchInput) searchInput.value = '';
+                if (statusFilter) statusFilter.value = '';
+                applyFilters();
+            });
+
             const prevBtn = document.getElementById('prev-page');
             const nextBtn = document.getElementById('next-page');
             if (prevBtn) prevBtn.onclick = function () { if (currentPage > 1) { currentPage--; updateUI(); } };
@@ -569,7 +702,7 @@
 
             const rowsSelect = document.getElementById('rows-per-page');
             if (rowsSelect) rowsSelect.addEventListener('change', function () {
-                rowsPerPage = parseInt(this.value);
+                rowsPerPage = parseInt(this.value, 10) || 5;
                 currentPage = 1;
                 updateUI();
             });

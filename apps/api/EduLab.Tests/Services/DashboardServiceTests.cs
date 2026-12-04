@@ -1,6 +1,8 @@
 using EduLab_Application.Services;
 using EduLab_Domain.Entities;
 using EduLab.Tests.Fakes;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace EduLab.Tests.Services;
@@ -68,6 +70,7 @@ public class DashboardServiceTests
             _categories,
             _progress,
             _notifications,
+            new FakeRepository<ApplicationUser>(_users),
             TestData.MockUserManager(_users).Object,
             TestData.NullLogger<DashboardService>());
     }
@@ -174,5 +177,230 @@ public class DashboardServiceTests
         Assert.Equal(3, dto.CoursesCount);
         // ratings: (5 + 4 + 2) / 3 = 3.67 / 5 = 73.3%
         Assert.Equal(73.3, dto.SatisfactionPercent, 1);
+    }
+
+    [Fact]
+    public async Task GetAdminDashboardAsync_OnSqlServerLocalDb_IncludesLocalizedAndPartialRefundPayments()
+    {
+        var dbName = $"EduLab_Dashboard_{Guid.NewGuid():N}";
+        var connStr = $"Server=(localdb)\\mssqllocaldb;Database={dbName};Trusted_Connection=True;MultipleActiveResultSets=true";
+        var opts = new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<EduLab_Infrastructure.DB.ApplicationDbContext>()
+            .UseSqlServer(connStr)
+            .Options;
+
+        await using var db = new EduLab_Infrastructure.DB.ApplicationDbContext(opts);
+        try
+        {
+            await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(db.Database);
+
+            var student1 = new ApplicationUser
+            {
+                Id = "dash-stu-1",
+                UserName = "stu1@test.local",
+                NormalizedUserName = "STU1@TEST.LOCAL",
+                Email = "stu1@test.local",
+                NormalizedEmail = "STU1@TEST.LOCAL",
+                FullName = "Student One",
+                EmailConfirmed = true,
+                CreatedAt = DateTime.UtcNow.AddDays(-5)
+            };
+            var student2 = new ApplicationUser
+            {
+                Id = "dash-stu-2",
+                UserName = "stu2@test.local",
+                NormalizedUserName = "STU2@TEST.LOCAL",
+                Email = "stu2@test.local",
+                NormalizedEmail = "STU2@TEST.LOCAL",
+                FullName = "Student Two",
+                EmailConfirmed = true,
+                CreatedAt = DateTime.UtcNow.AddDays(-2)
+            };
+            var instructor = new ApplicationUser
+            {
+                Id = "dash-inst-1",
+                UserName = "inst1@test.local",
+                NormalizedUserName = "INST1@TEST.LOCAL",
+                Email = "inst1@test.local",
+                NormalizedEmail = "INST1@TEST.LOCAL",
+                FullName = "Instructor One",
+                EmailConfirmed = true,
+                CreatedAt = DateTime.UtcNow.AddDays(-10)
+            };
+            db.Users.AddRange(student1, student2, instructor);
+
+            var category = new Category
+            {
+                Category_Name = "Backend Engineering",
+                CreatedAt = DateTime.UtcNow.AddDays(-10)
+            };
+            db.Categories.Add(category);
+            await db.SaveChangesAsync();
+
+            var course = new Course
+            {
+                Title = "ASP.NET Core Production",
+                ShortDescription = "Short desc",
+                Description = "Full desc",
+                Price = 200m,
+                ThumbnailUrl = "/img/c1.png",
+                Status = Coursestatus.Approved,
+                Level = "Intermediate",
+                Language = "English",
+                HasCertificate = true,
+                Learnings = new List<string> { "Outcome 1" },
+                Requirements = new List<string> { "None" },
+                TargetAudience = "Developers",
+                CategoryId = category.Category_Id,
+                InstructorId = instructor.Id,
+                CreatedAt = DateTime.UtcNow.AddDays(-4)
+            };
+            db.Courses.Add(course);
+            await db.SaveChangesAsync();
+
+            db.Enrollments.AddRange(
+                new Enrollment
+                {
+                    UserId = student1.Id,
+                    CourseId = course.Id,
+                    EnrolledAt = DateTime.UtcNow.AddDays(-2)
+                },
+                new Enrollment
+                {
+                    UserId = student2.Id,
+                    CourseId = course.Id,
+                    EnrolledAt = DateTime.UtcNow.AddDays(-1)
+                });
+
+            db.Payments.AddRange(
+                new Payment
+                {
+                    UserId = student1.Id,
+                    CourseId = course.Id,
+                    Amount = 200m,
+                    RefundedAmount = 0m,
+                    Currency = "egp",
+                    Status = "مكتمل",
+                    PaymentMethod = "Stripe",
+                    StripeSessionId = "cs_arabic_1",
+                    PaymentIntentId = "pi_arabic_1",
+                    PaidAt = DateTime.UtcNow.AddDays(-2)
+                },
+                new Payment
+                {
+                    UserId = student2.Id,
+                    CourseId = course.Id,
+                    Amount = 150m,
+                    RefundedAmount = 25m,
+                    Currency = "egp",
+                    Status = "partially_refunded",
+                    PaymentMethod = "Stripe",
+                    StripeSessionId = "cs_partial_2",
+                    PaymentIntentId = "pi_partial_2",
+                    PaidAt = DateTime.UtcNow.AddDays(-1)
+                },
+                new Payment
+                {
+                    UserId = student2.Id,
+                    CourseId = course.Id,
+                    Amount = 999m,
+                    RefundedAmount = 0m,
+                    Currency = "egp",
+                    Status = "pending",
+                    PaymentMethod = "Stripe",
+                    StripeSessionId = "cs_pending_3",
+                    PaymentIntentId = "pi_pending_3",
+                    PaidAt = DateTime.UtcNow
+                });
+
+            await db.SaveChangesAsync();
+
+            var storeUser = new Microsoft.AspNetCore.Identity.EntityFrameworkCore.UserStore<ApplicationUser>(db);
+            using var userMgr = new UserManager<ApplicationUser>(
+                storeUser,
+                Microsoft.Extensions.Options.Options.Create(new IdentityOptions()),
+                new PasswordHasher<ApplicationUser>(),
+                Array.Empty<IUserValidator<ApplicationUser>>(),
+                Array.Empty<IPasswordValidator<ApplicationUser>>(),
+                new UpperInvariantLookupNormalizer(),
+                new IdentityErrorDescriber(),
+                null!,
+                TestData.NullLogger<UserManager<ApplicationUser>>());
+
+            using var memoryCache = new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions());
+            var service = new DashboardService(
+                new EduLab_Infrastructure.Persistence.Repositories.Repository<Course>(db, TestData.NullLogger<EduLab_Infrastructure.Persistence.Repositories.Repository<Course>>()),
+                new EduLab_Infrastructure.Persistence.Repositories.Repository<Enrollment>(db, TestData.NullLogger<EduLab_Infrastructure.Persistence.Repositories.Repository<Enrollment>>()),
+                new EduLab_Infrastructure.Persistence.Repositories.Repository<Payment>(db, TestData.NullLogger<EduLab_Infrastructure.Persistence.Repositories.Repository<Payment>>()),
+                new EduLab_Infrastructure.Persistence.Repositories.Repository<Rating>(db, TestData.NullLogger<EduLab_Infrastructure.Persistence.Repositories.Repository<Rating>>()),
+                new EduLab_Infrastructure.Persistence.Repositories.Repository<Category>(db, TestData.NullLogger<EduLab_Infrastructure.Persistence.Repositories.Repository<Category>>()),
+                new EduLab_Infrastructure.Persistence.Repositories.Repository<CourseProgress>(db, TestData.NullLogger<EduLab_Infrastructure.Persistence.Repositories.Repository<CourseProgress>>()),
+                new EduLab_Infrastructure.Persistence.Repositories.Repository<Notification>(db, TestData.NullLogger<EduLab_Infrastructure.Persistence.Repositories.Repository<Notification>>()),
+                new EduLab_Infrastructure.Persistence.Repositories.Repository<ApplicationUser>(db, TestData.NullLogger<EduLab_Infrastructure.Persistence.Repositories.Repository<ApplicationUser>>()),
+                userMgr,
+                TestData.NullLogger<DashboardService>(),
+                memoryCache);
+
+            var result = await service.GetAdminDashboardAsync();
+
+            Assert.Equal(3, result.TotalUsers);
+            Assert.Equal(1, result.TotalCourses);
+            Assert.Equal(2, result.ActiveStudents);
+            Assert.Equal(325m, result.TotalRevenue);
+            Assert.Single(result.CategoryDistribution);
+            Assert.Equal("Backend Engineering", result.CategoryDistribution[0].Name);
+            Assert.Equal(2, result.LatestEnrollments.Count);
+            Assert.Contains(result.LatestEnrollments, e => e.StudentName == "Student One" && e.Status == "completed");
+            Assert.Contains(result.LatestEnrollments, e => e.StudentName == "Student Two" && e.Status == "completed");
+            Assert.NotEmpty(result.RecentActivities);
+        }
+        finally
+        {
+            await db.Database.EnsureDeletedAsync();
+        }
+    }
+
+    [Fact]
+    public async Task GetAdminDashboardAsync_WhenRefundedAmountColumnMissing_FallsBackToAmount()
+    {
+        var fallbackUserMgr = TestData.MockUserManager();
+        fallbackUserMgr.Setup(x => x.Users).Returns(_users.AsQueryable());
+
+        var service = new DashboardService(
+            _courses,
+            _enrollments,
+            new MissingRefundedAmountPaymentRepository(_payments.Items),
+            _ratings,
+            _categories,
+            _progress,
+            _notifications,
+            new FakeRepository<ApplicationUser>(_users),
+            fallbackUserMgr.Object,
+            TestData.NullLogger<DashboardService>(),
+            new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
+
+        var dto = await service.GetAdminDashboardAsync();
+
+        Assert.Equal(160m, dto.TotalRevenue);
+    }
+
+    private sealed class MissingRefundedAmountPaymentRepository : FakeRepository<Payment>
+    {
+        private bool _threwOnce;
+
+        public MissingRefundedAmountPaymentRepository(IEnumerable<Payment> items) : base(items) { }
+
+        public override Task<List<TResult>> QueryAsync<TResult>(
+            Func<IQueryable<Payment>, IQueryable<TResult>> queryBuilder,
+            bool isTracking = false,
+            CancellationToken cancellationToken = default)
+        {
+            if (!_threwOnce)
+            {
+                _threwOnce = true;
+                throw new InvalidOperationException("Invalid column name 'RefundedAmount'.");
+            }
+
+            return base.QueryAsync(queryBuilder, isTracking, cancellationToken);
+        }
     }
 }

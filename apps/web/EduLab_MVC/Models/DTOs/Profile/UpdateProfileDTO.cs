@@ -1,3 +1,4 @@
+using EduLab_Contracts.DTOs.Profile;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;

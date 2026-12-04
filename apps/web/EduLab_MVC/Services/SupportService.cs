@@ -1,5 +1,5 @@
 using EduLab_MVC.Common;
-using EduLab_MVC.Models.DTOs.Support;
+using EduLab_Contracts.DTOs.Support;
 using EduLab_MVC.Services.ServiceInterfaces;
 using Newtonsoft.Json;
 using System;
@@ -46,7 +46,7 @@ namespace EduLab_MVC.Services
             }
         }
 
-        public async Task<SupportConversationDto> CreateConversationAsync(string subject, string message, CancellationToken cancellationToken = default)
+        public async Task<SupportConversationDto?> CreateConversationAsync(string subject, string message, CancellationToken cancellationToken = default)
         {
             try
             {
@@ -85,7 +85,7 @@ namespace EduLab_MVC.Services
             }
         }
 
-        public async Task<SupportMessageDto> SendUserMessageAsync(int conversationId, string content, CancellationToken cancellationToken = default)
+        public async Task<SupportMessageDto?> SendUserMessageAsync(int conversationId, string content, CancellationToken cancellationToken = default)
         {
             try
             {
@@ -176,7 +176,7 @@ namespace EduLab_MVC.Services
             }
         }
 
-        public async Task<AdminSupportConversationDetailDto> GetConversationDetailAsync(int conversationId, CancellationToken cancellationToken = default)
+        public async Task<AdminSupportConversationDetailDto?> GetConversationDetailAsync(int conversationId, CancellationToken cancellationToken = default)
         {
             try
             {
@@ -194,7 +194,7 @@ namespace EduLab_MVC.Services
             }
         }
 
-        public async Task<SupportMessageDto> SendAgentMessageAsync(int conversationId, string content, CancellationToken cancellationToken = default)
+        public async Task<SupportMessageDto?> SendAgentMessageAsync(int conversationId, string content, CancellationToken cancellationToken = default)
         {
             try
             {

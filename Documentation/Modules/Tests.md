@@ -22,10 +22,10 @@ Reference of the automated test project: coverage map, framework, fakes, and how
 
 | Aspect | Value |
 |--------|-------|
-| Target framework | net9.0 |
+| Target framework | net10.0 |
 | Test framework | **xUnit 2.9.2** (`[Fact]` × 623, `[Theory]` × 11) |
 | Mocking | **Moq 4.20.72** |
-| Data | **EntityFrameworkCore.InMemory 9.0.5** |
+| Data | **EntityFrameworkCore.InMemory 10.0.15** |
 | References | Application, Domain, Infrastructure, API |
 
 **Run:** `dotnet test` (from `apps/api/EduLab.Tests` or repo root).

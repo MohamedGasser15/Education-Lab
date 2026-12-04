@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:mobile/core/constants/admin_claims.dart';
+import 'package:mobile/core/services/api_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Secure authentication storage service for EduLab mobile app.
@@ -100,6 +101,7 @@ class AuthStorageService {
     required String accessToken,
     required String refreshToken,
   }) async {
+    ApiClient.clearCache();
     _cachedAccessToken = accessToken;
     _cachedRefreshToken = refreshToken;
     _hasCheckedAccessToken = true;
@@ -242,6 +244,7 @@ class AuthStorageService {
   }
 
   static Future<void> logout() async {
+    ApiClient.clearCache();
     _cachedAccessToken = null;
     _cachedRefreshToken = null;
     _cachedUser = null;

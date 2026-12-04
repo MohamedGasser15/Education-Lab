@@ -1,0 +1,395 @@
+name: Deploy to MonsterASP
+
+on:
+  workflow_run:
+    workflows:
+      - ".NET CI"
+      - "Flutter CI"
+    types:
+      - completed
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Deployment target (both, api, or mvc)
+        required: true
+        default: both
+        type: choice
+        options:
+          - both
+          - api
+          - mvc
+      dry_run:
+        description: Run MSDeploy in read-only -whatif mode without modifying production
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: deploy-monsterasp-production
+  cancel-in-progress: false
+
+jobs:
+  verify-and-package:
+    name: Verify CI Gate & Package Sanitized Artifacts
+    runs-on: windows-latest
+    outputs:
+      should_deploy: ${{ steps.gate.outputs.should_deploy }}
+      target_sha: ${{ steps.gate.outputs.target_sha }}
+      expected_migration: ${{ steps.migrations.outputs.expected_migration }}
+    steps:
+      - name: Verify production branch, dual CI status, and duplicate deployment guard
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          WORKFLOW_NAME: ${{ github.event.workflow_run.name }}
+          WORKFLOW_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          WORKFLOW_EVENT: ${{ github.event.workflow_run.event }}
+          WORKFLOW_SHA: ${{ github.event.workflow_run.head_sha }}
+          DISPATCH_REF: ${{ github.ref }}
+          DISPATCH_SHA: ${{ github.sha }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $headers = @{
+            "Authorization" = "Bearer $env:GH_TOKEN"
+            "Accept"        = "application/vnd.github+json"
+            "User-Agent"    = "EduLab-CD-Gate"
+          }
+
+          if ($env:EVENT_NAME -eq "workflow_run") {
+            if ($env:WORKFLOW_EVENT -eq "pull_request" -or $env:WORKFLOW_BRANCH -ne "main") {
+              Write-Output "Skipping deployment: workflow_run is not a direct push/merge on main ($env:WORKFLOW_BRANCH / $env:WORKFLOW_EVENT)."
+              "should_deploy=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+              exit 0
+            }
+            $targetSha = $env:WORKFLOW_SHA
+          } else {
+            if ($env:DISPATCH_REF -ne "refs/heads/main") {
+              Write-Error "Manual deployment is restricted to the 'main' production branch. Current ref: $env:DISPATCH_REF"
+              exit 1
+            }
+            $targetSha = $env:DISPATCH_SHA
+          }
+
+          "target_sha=$targetSha" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+          # Reject stale commits: targetSha must equal current origin/main HEAD
+          $mainRef = Invoke-RestMethod -Uri "https://api.github.com/repos/${{ github.repository }}/git/ref/heads/main" -Headers $headers
+          $mainHeadSha = $mainRef.object.sha
+          if ($targetSha -ne $mainHeadSha) {
+            Write-Output "Stale commit detected ($targetSha != main HEAD $mainHeadSha). Skipping deployment."
+            "should_deploy=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            if ($env:EVENT_NAME -eq "workflow_dispatch") {
+              Write-Error "Cannot manually deploy stale commit $targetSha; main HEAD is $mainHeadSha."
+              exit 1
+            }
+            exit 0
+          }
+
+          # Verify both .NET CI and Flutter CI passed for the exact same commit SHA
+          $runs = Invoke-RestMethod -Uri "https://api.github.com/repos/${{ github.repository }}/actions/runs?head_sha=$targetSha&branch=main&per_page=50" -Headers $headers
+          $dotnetRun = $runs.workflow_runs | Where-Object { $_.name -eq ".NET CI" -and $_.event -ne "pull_request" } | Sort-Object created_at -Descending | Select-Object -First 1
+          $flutterRun = $runs.workflow_runs | Where-Object { $_.name -eq "Flutter CI" -and $_.event -ne "pull_request" } | Sort-Object created_at -Descending | Select-Object -First 1
+
+          foreach ($pair in @(@{ Name = ".NET CI"; Run = $dotnetRun }, @{ Name = "Flutter CI"; Run = $flutterRun })) {
+            $ciName = $pair.Name
+            $ciRun = $pair.Run
+            if (-not $ciRun) {
+              if ($env:EVENT_NAME -eq "workflow_run") {
+                Write-Output "$ciName has not registered a run for $targetSha yet. Waiting for its completion."
+                "should_deploy=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+                exit 0
+              }
+              Write-Error "$ciName run not found for commit $targetSha on main."
+              exit 1
+            }
+            if ($ciRun.status -ne "completed") {
+              if ($env:EVENT_NAME -eq "workflow_run") {
+                Write-Output "$ciName is still $($ciRun.status) for $targetSha. Deployment will proceed when both CI workflows complete."
+                "should_deploy=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+                exit 0
+              }
+              Write-Error "$ciName is not completed yet (status: $($ciRun.status)) for $targetSha."
+              exit 1
+            }
+            if ($ciRun.conclusion -ne "success") {
+              Write-Error "$ciName failed (conclusion: $($ciRun.conclusion)) for $targetSha. Deployment blocked."
+              exit 1
+            }
+          }
+
+          # Prevent duplicate automatic deployments of the same commit SHA
+          if ($env:EVENT_NAME -eq "workflow_run") {
+            $priorDeploy = $runs.workflow_runs | Where-Object {
+              $_.name -eq "Deploy to MonsterASP" -and
+              $_.id -ne [long]"${{ github.run_id }}" -and
+              $_.status -eq "completed" -and
+              $_.conclusion -eq "success"
+            } | Select-Object -First 1
+
+            if ($priorDeploy) {
+              Write-Output "Commit $targetSha was already deployed successfully (Run $($priorDeploy.id)). Skipping duplicate deployment."
+              "should_deploy=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+              exit 0
+            }
+          }
+
+          Write-Output "Both .NET CI and Flutter CI passed for main HEAD $targetSha. Proceeding to package."
+          "should_deploy=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Checkout verified main commit
+        if: steps.gate.outputs.should_deploy == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.gate.outputs.target_sha }}
+
+      - name: Setup .NET 10 SDK
+        if: steps.gate.outputs.should_deploy == 'true'
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Start SQL Server LocalDB
+        if: steps.gate.outputs.should_deploy == 'true'
+        run: |
+          sqllocaldb info mssqllocaldb
+          sqllocaldb start mssqllocaldb
+
+      - name: Restore, build, and test Release
+        if: steps.gate.outputs.should_deploy == 'true'
+        run: |
+          dotnet restore "EduLab Project.sln" --nologo
+          dotnet build "EduLab Project.sln" -c Release --no-incremental --no-restore --nologo
+          dotnet test "EduLab Project.sln" -c Release --no-build --nologo
+
+      - name: Publish sanitized API & MVC Release artifacts
+        if: steps.gate.outputs.should_deploy == 'true'
+        run: |
+          dotnet publish apps/api/EduLab_API/EduLab_API.csproj -c Release -o publish/api --nologo
+          dotnet publish apps/web/EduLab_MVC/EduLab_MVC.csproj -c Release -o publish/mvc --nologo
+          Remove-Item -Path publish/api/appsettings.Development.json, publish/api/appsettings.Production.json, publish/mvc/appsettings.Development.json, publish/mvc/appsettings.Production.json -Force -ErrorAction SilentlyContinue
+          Remove-Item -Path publish/mvc/App_Data -Recurse -Force -ErrorAction SilentlyContinue
+
+      - name: Scan release artifacts for secrets or forbidden files
+        if: steps.gate.outputs.should_deploy == 'true'
+        run: |
+          $forbidden = Get-ChildItem -Path publish -Recurse -File | Where-Object {
+            $_.Name -match "\.pubxml\.user$|firebase.*key.*\.json$|\.env$|\.pfx$|\.jks$|\.keystore$" -or
+            $_.FullName -match "[\\/]App_Data[\\/]"
+          }
+          if ($forbidden) {
+            $forbidden | ForEach-Object { Write-Error "Forbidden file in publish output: $($_.FullName)" }
+            exit 1
+          }
+          $hits = Select-String -Path (Get-ChildItem -Path publish -Recurse -File -Include *.json,*.xml,*.config).FullName `
+            -Pattern "sk_live_|sk_test_[0-9a-zA-Z]{16,}|whsec_[0-9a-zA-Z]{16,}|AIza[0-9A-Za-z\-_]{35}|-----BEGIN .* PRIVATE KEY-----" `
+            -ErrorAction SilentlyContinue
+          if ($hits) {
+            Write-Error "Secret pattern detected in release artifacts."
+            exit 1
+          }
+
+      - name: Generate idempotent EF Core migration SQL script & determine expected migration
+        id: migrations
+        if: steps.gate.outputs.should_deploy == 'true'
+        run: |
+          $latestMigration = (Get-ChildItem apps/api/EduLab_Infrastructure/Migrations/*.cs |
+            Where-Object { $_.Name -notmatch 'Designer\.cs$|Snapshot\.cs$' } |
+            Sort-Object Name |
+            Select-Object -Last 1).BaseName
+          if ([string]::IsNullOrWhiteSpace($latestMigration)) {
+            Write-Error "Could not determine latest EF Core migration."
+            exit 1
+          }
+          "expected_migration=$latestMigration" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          dotnet tool install --global dotnet-ef --version 10.0.15
+          New-Item -ItemType Directory -Path artifacts -Force | Out-Null
+          dotnet ef migrations script --idempotent `
+            --project apps/api/EduLab_Infrastructure/EduLab_Infrastructure.csproj `
+            --startup-project apps/api/EduLab_API/EduLab_API.csproj `
+            --configuration Release --no-build `
+            --output artifacts/edulab-migrations.sql
+
+      - name: Upload sanitized API, MVC, and migration SQL artifacts
+        if: steps.gate.outputs.should_deploy == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: edulab-release-bundle
+          path: |
+            publish/api
+            publish/mvc
+            artifacts/edulab-migrations.sql
+
+  deploy-production:
+    name: Production Gate, Sequential Deploy & Smoke Verify
+    runs-on: windows-latest
+    needs: verify-and-package
+    if: needs.verify-and-package.outputs.should_deploy == 'true'
+    environment: production
+    steps:
+      - name: Re-verify main HEAD after production approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ needs.verify-and-package.outputs.target_sha }}
+        run: |
+          $headers = @{
+            "Authorization" = "Bearer $env:GH_TOKEN"
+            "Accept"        = "application/vnd.github+json"
+            "User-Agent"    = "EduLab-CD-Gate"
+          }
+          $mainRef = Invoke-RestMethod -Uri "https://api.github.com/repos/${{ github.repository }}/git/ref/heads/main" -Headers $headers
+          if ($mainRef.object.sha -ne $env:TARGET_SHA) {
+            Write-Error "main HEAD moved to $($mainRef.object.sha) while awaiting approval (expected $env:TARGET_SHA). Aborting stale deployment."
+            exit 1
+          }
+
+      - name: Manual Migration Gate (verify PRODUCTION_APPLIED_MIGRATION)
+        env:
+          APPLIED_MIGRATION: ${{ vars.PRODUCTION_APPLIED_MIGRATION }}
+          EXPECTED_MIGRATION: ${{ needs.verify-and-package.outputs.expected_migration }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:APPLIED_MIGRATION)) {
+            Write-Error "PRODUCTION_APPLIED_MIGRATION environment variable is not set. Verify __EFMigrationsHistory in production, apply artifacts/edulab-migrations.sql manually after backup if needed, and set PRODUCTION_APPLIED_MIGRATION=$env:EXPECTED_MIGRATION."
+            exit 1
+          }
+          if ($env:APPLIED_MIGRATION.Trim() -ne $env:EXPECTED_MIGRATION.Trim()) {
+            Write-Error "Migration gate blocked deployment: PRODUCTION_APPLIED_MIGRATION='$($env:APPLIED_MIGRATION)' != expected '$($env:EXPECTED_MIGRATION)'. Apply edulab-migrations.sql manually after backup and update PRODUCTION_APPLIED_MIGRATION."
+            exit 1
+          }
+          Write-Output "Migration gate passed: production DB verified at $env:APPLIED_MIGRATION."
+
+      - name: Download verified release bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: edulab-release-bundle
+          path: deploy
+
+      - name: Deploy API (site84118) via Web Deploy
+        if: ${{ github.event.inputs.target == '' || github.event.inputs.target == 'both' || github.event.inputs.target == 'api' }}
+        env:
+          DEPLOY_URL: ${{ secrets.MONSTERASP_API_PUBLISH_URL }}
+          DEPLOY_USER: ${{ secrets.MONSTERASP_API_USERNAME }}
+          DEPLOY_PASS: ${{ secrets.MONSTERASP_API_PASSWORD }}
+          IS_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run == 'true' }}
+        run: |
+          foreach ($v in @("DEPLOY_URL", "DEPLOY_USER", "DEPLOY_PASS")) {
+            if ([string]::IsNullOrWhiteSpace((Get-Item "env:$v").Value)) {
+              Write-Error "Missing required API deployment secret."
+              exit 1
+            }
+          }
+          $msdeploy = "C:\Program Files\IIS\Microsoft Web Deploy V3\msdeploy.exe"
+          $args = @(
+            "-verb:sync",
+            "-source:dirPath=`"$PWD\deploy\publish\api`"",
+            "-dest:dirPath=`"site84118`",ComputerName=`"$env:DEPLOY_URL`",UserName=`"$env:DEPLOY_USER`",Password=`"$env:DEPLOY_PASS`",AuthType=`"Basic`"",
+            "-skip:objectName=dirPath,absolutePath=`".*\\wwwroot\\(Images|Videos|Resources|cvs|uploads).*`"",
+            "-skip:objectName=dirPath,absolutePath=`".*\\App_Data.*`"",
+            "-skip:objectName=filePath,absolutePath=`".*\\appsettings.*\.json$`"",
+            "-skip:objectName=filePath,absolutePath=`".*\\firebase.*\.json$`""
+          )
+          if ($env:IS_DRY_RUN -eq "true") {
+            Write-Output "Running API MSDeploy in -whatif dry-run mode (no AppOffline, no server changes)."
+            $args += "-whatif"
+          } else {
+            $args += "-enableRule:AppOffline"
+          }
+          & $msdeploy @args
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify API health and public read-only endpoint before deploying MVC
+        if: ${{ (github.event.inputs.target == '' || github.event.inputs.target == 'both' || github.event.inputs.target == 'api') && !(github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run == 'true') }}
+        run: |
+          $healthUrl = "https://edulabapi.runasp.net/health"
+          $publicApiUrl = "https://edulabapi.runasp.net/api/Category"
+          $maxAttempts = 6
+          $healthy = $false
+
+          for ($i = 1; $i -le $maxAttempts; $i++) {
+            try {
+              $resp = Invoke-WebRequest -Uri $healthUrl -TimeoutSec 15 -UseBasicParsing
+              if ($resp.StatusCode -eq 200 -and $resp.Content -match '"status"\s*:\s*"Healthy"') {
+                $healthy = $true
+                break
+              }
+            } catch {
+              Write-Output "API health attempt $i/$maxAttempts failed: $($_.Exception.Message)"
+            }
+            if ($i -lt $maxAttempts) { Start-Sleep -Seconds 10 }
+          }
+
+          if (-not $healthy) {
+            Write-Error "API health check failed after $maxAttempts attempts. Blocking MVC deployment."
+            exit 1
+          }
+
+          $catResp = Invoke-WebRequest -Uri $publicApiUrl -TimeoutSec 15 -UseBasicParsing
+          if ($catResp.StatusCode -ne 200) {
+            Write-Error "Public API read-only smoke check failed with status $($catResp.StatusCode). Blocking MVC deployment."
+            exit 1
+          }
+          Write-Output "API health (/health) and public endpoint (/api/Category) verified (HTTP 200)."
+
+      - name: Deploy MVC (site81019) via Web Deploy
+        if: ${{ github.event.inputs.target == '' || github.event.inputs.target == 'both' || github.event.inputs.target == 'mvc' }}
+        env:
+          DEPLOY_URL: ${{ secrets.MONSTERASP_MVC_PUBLISH_URL }}
+          DEPLOY_USER: ${{ secrets.MONSTERASP_MVC_USERNAME }}
+          DEPLOY_PASS: ${{ secrets.MONSTERASP_MVC_PASSWORD }}
+          IS_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run == 'true' }}
+        run: |
+          foreach ($v in @("DEPLOY_URL", "DEPLOY_USER", "DEPLOY_PASS")) {
+            if ([string]::IsNullOrWhiteSpace((Get-Item "env:$v").Value)) {
+              Write-Error "Missing required MVC deployment secret."
+              exit 1
+            }
+          }
+          $msdeploy = "C:\Program Files\IIS\Microsoft Web Deploy V3\msdeploy.exe"
+          $args = @(
+            "-verb:sync",
+            "-source:dirPath=`"$PWD\deploy\publish\mvc`"",
+            "-dest:dirPath=`"site81019`",ComputerName=`"$env:DEPLOY_URL`",UserName=`"$env:DEPLOY_USER`",Password=`"$env:DEPLOY_PASS`",AuthType=`"Basic`"",
+            "-skip:objectName=dirPath,absolutePath=`".*\\App_Data.*`"",
+            "-skip:objectName=dirPath,absolutePath=`".*\\wwwroot\\uploads.*`"",
+            "-skip:objectName=filePath,absolutePath=`".*\\appsettings.*\.json$`""
+          )
+          if ($env:IS_DRY_RUN -eq "true") {
+            Write-Output "Running MVC MSDeploy in -whatif dry-run mode (no AppOffline, no server changes)."
+            $args += "-whatif"
+          } else {
+            $args += "-enableRule:AppOffline"
+          }
+          & $msdeploy @args
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify MVC post-deployment smoke check
+        if: ${{ (github.event.inputs.target == '' || github.event.inputs.target == 'both' || github.event.inputs.target == 'mvc') && !(github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run == 'true') }}
+        run: |
+          $mvcUrl = "https://edulab.runasp.net/"
+          $maxAttempts = 6
+          $ok = $false
+
+          for ($i = 1; $i -le $maxAttempts; $i++) {
+            try {
+              $resp = Invoke-WebRequest -Uri $mvcUrl -TimeoutSec 15 -UseBasicParsing
+              if ($resp.StatusCode -eq 200) {
+                $ok = $true
+                break
+              }
+            } catch {
+              Write-Output "MVC smoke attempt $i/$maxAttempts failed: $($_.Exception.Message)"
+            }
+            if ($i -lt $maxAttempts) { Start-Sleep -Seconds 10 }
+          }
+
+          if (-not $ok) {
+            Write-Error "MVC smoke check failed at $mvcUrl after $maxAttempts attempts."
+            exit 1
+          }
+          Write-Output "MVC smoke check verified (HTTP 200 at $mvcUrl)."

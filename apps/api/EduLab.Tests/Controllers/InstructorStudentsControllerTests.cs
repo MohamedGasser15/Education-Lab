@@ -1,7 +1,7 @@
 using EduLab_API.Controllers.Instructor;
 using EduLab_Application.Common;
 using EduLab_Application.DTOs.Notification;
-using EduLab_Application.DTOs.Student;
+using EduLab_Contracts.DTOs.Student;
 using EduLab_Application.ServiceInterfaces;
 using EduLab_Domain.Entities;
 using Microsoft.AspNetCore.Http;
@@ -37,9 +37,18 @@ public class InstructorStudentsControllerTests
     private void SetUserId(string? userId)
     {
         _currentUser.Setup(x => x.GetUserIdAsync()).ReturnsAsync(userId);
+        var identity = string.IsNullOrEmpty(userId)
+            ? new System.Security.Claims.ClaimsIdentity()
+            : new System.Security.Claims.ClaimsIdentity(new[]
+            {
+                new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, userId)
+            }, "Test");
         _controller.ControllerContext = new ControllerContext
         {
-            HttpContext = new DefaultHttpContext()
+            HttpContext = new DefaultHttpContext
+            {
+                User = new System.Security.Claims.ClaimsPrincipal(identity)
+            }
         };
     }
 
@@ -135,6 +144,8 @@ public class InstructorStudentsControllerTests
     public async Task GetStudentDetails_MissingStudent_ReturnsNotFound()
     {
         SetUserId("ins-1");
+        _studentService.Setup(x => x.GetStudentsByInstructorAsync("ins-1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<StudentDto> { new() { Id = "s-99", FullName = "Missing" } });
         _studentService.Setup(x => x.GetStudentDetailsAsync("s-99", It.IsAny<CancellationToken>()))
             .ReturnsAsync((StudentDetailsDto)null!);
 

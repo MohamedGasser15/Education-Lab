@@ -1,4 +1,4 @@
-using EduLab_MVC.Models.DTOs.Enrollment;
+using EduLab_Contracts.DTOs.Enrollment;
 
 namespace EduLab_MVC.Models.DTOs.CourseProgress
 {

@@ -7,7 +7,6 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
-using Google.Apis.Auth;
 using System;
 using System.Linq;
 using System.Security.Claims;
@@ -36,6 +35,7 @@ namespace EduLab_Application.Services
         private readonly IRefreshTokenRepository? _refreshTokenRepository;
         private readonly IConfiguration? _configuration;
         private readonly IHttpClientFactory? _httpClientFactory;
+        private readonly IGoogleTokenVerifier? _googleTokenVerifier;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ExternalLoginService"/> class.
@@ -52,7 +52,8 @@ namespace EduLab_Application.Services
             RoleManager<ApplicationRole>? roleManager = null,
             IRefreshTokenRepository? refreshTokenRepository = null,
             IConfiguration? configuration = null,
-            IHttpClientFactory? httpClientFactory = null)
+            IHttpClientFactory? httpClientFactory = null,
+            IGoogleTokenVerifier? googleTokenVerifier = null)
         {
             _userManager = userManager ?? throw new ArgumentNullException(nameof(userManager));
             _signInManager = signInManager ?? throw new ArgumentNullException(nameof(signInManager));
@@ -66,6 +67,7 @@ namespace EduLab_Application.Services
             _refreshTokenRepository = refreshTokenRepository;
             _configuration = configuration;
             _httpClientFactory = httpClientFactory;
+            _googleTokenVerifier = googleTokenVerifier;
         }
 
         #region External Authentication Methods
@@ -80,7 +82,7 @@ namespace EduLab_Application.Services
         {
             try
             {
-                if (remoteError != null)
+                if (!string.IsNullOrEmpty(remoteError))
                 {
                     _logger.LogWarning("External login error from provider: {RemoteError}", remoteError);
                     return new ExternalLoginCallbackResultDTO
@@ -102,37 +104,60 @@ namespace EduLab_Application.Services
                 var user = await _userManager.FindByLoginAsync(info.LoginProvider, info.ProviderKey);
                 if (user != null)
                 {
-                    var result = await _signInManager.ExternalLoginSignInAsync(info.LoginProvider, info.ProviderKey, false);
-                    if (result.Succeeded)
+                    if (user.IsBanned || await _userManager.IsLockedOutAsync(user))
                     {
-                        await _signInManager.UpdateExternalAuthenticationTokensAsync(info);
+                        _logger.LogWarning("Blocked external login for banned/locked user {UserId}", user.Id);
+                        return new ExternalLoginCallbackResultDTO { Message = "Account is banned or locked." };
+                    }
 
-                        _logger.LogInformation("User {UserId} logged in successfully via {Provider}", user.Id, info.LoginProvider);
-                        
-                        var token = await _tokenService.GenerateAccessToken(user);
-                        await SendLoginNotificationEmailAsync(user);
-
+                    if (user.TwoFactorEnabled)
+                    {
+                        _logger.LogInformation("External login for user {UserId} requires 2FA", user.Id);
                         return new ExternalLoginCallbackResultDTO
                         {
                             IsNewUser = false,
                             Email = user.Email,
-                            Message = "Logged in successfully via external provider",
+                            RequiresTwoFactor = true,
                             ReturnUrl = returnUrl,
-                            Token = token
+                            Message = "Two-factor authentication is required."
                         };
                     }
-                    else
+
+                    var result = await _signInManager.ExternalLoginSignInAsync(info.LoginProvider, info.ProviderKey, false);
+                    if (result.RequiresTwoFactor)
                     {
-                        _logger.LogWarning("External login sign-in failed for user {UserId}", user.Id);
                         return new ExternalLoginCallbackResultDTO
                         {
-                            Message = "External login sign-in failed"
+                            IsNewUser = false,
+                            Email = user.Email,
+                            RequiresTwoFactor = true,
+                            ReturnUrl = returnUrl,
+                            Message = "Two-factor authentication is required."
                         };
                     }
+                    if (result.Succeeded)
+                    {
+                        await _signInManager.UpdateExternalAuthenticationTokensAsync(info);
+                        _logger.LogInformation("User {UserId} logged in successfully via {Provider}", user.Id, info.LoginProvider);
+                        return await BuildAuthResultAsync(user, false, returnUrl);
+                    }
+
+                    _logger.LogWarning("External login sign-in failed for user {UserId}", user.Id);
+                    return new ExternalLoginCallbackResultDTO
+                    {
+                        Message = "External login sign-in failed"
+                    };
                 }
 
                 var email = info.Principal.FindFirstValue(ClaimTypes.Email);
-                var name = info.Principal.FindFirstValue(ClaimTypes.Name) ?? 
+                var emailVerifiedClaim = info.Principal.FindFirstValue("email_verified");
+                if (string.IsNullOrWhiteSpace(email) || string.Equals(emailVerifiedClaim, "false", StringComparison.OrdinalIgnoreCase))
+                {
+                    _logger.LogWarning("External login rejected: missing or unverified email from {Provider}", info.LoginProvider);
+                    return new ExternalLoginCallbackResultDTO { Message = "Verified email is required." };
+                }
+
+                var name = info.Principal.FindFirstValue(ClaimTypes.Name) ??
                            info.Principal.FindFirstValue(ClaimTypes.GivenName) ?? email;
 
                 _logger.LogInformation("External user detected with email: {Email}", email);
@@ -140,18 +165,27 @@ namespace EduLab_Application.Services
                 var existingUser = await _userManager.FindByEmailAsync(email);
                 if (existingUser != null)
                 {
+                    if (existingUser.IsBanned || await _userManager.IsLockedOutAsync(existingUser))
+                    {
+                        _logger.LogWarning("Blocked external account-link for banned/locked user {UserId}", existingUser.Id);
+                        return new ExternalLoginCallbackResultDTO { Message = "Account is banned or locked." };
+                    }
+
+                    if (existingUser.TwoFactorEnabled)
+                    {
+                        return new ExternalLoginCallbackResultDTO
+                        {
+                            IsNewUser = false,
+                            Email = existingUser.Email,
+                            RequiresTwoFactor = true,
+                            ReturnUrl = returnUrl,
+                            Message = "Two-factor authentication is required."
+                        };
+                    }
+
                     _logger.LogInformation("Email {Email} already exists. Linking external login.", email);
                     await _userManager.AddLoginAsync(existingUser, info);
-                    var existingToken = await _tokenService.GenerateAccessToken(existingUser);
-                    await SendLoginNotificationEmailAsync(existingUser);
-                    return new ExternalLoginCallbackResultDTO
-                    {
-                        IsNewUser = false,
-                        Email = existingUser.Email,
-                        Message = "Linked and logged in successfully",
-                        ReturnUrl = returnUrl,
-                        Token = existingToken
-                    };
+                    return await BuildAuthResultAsync(existingUser, false, returnUrl);
                 }
 
                 _logger.LogInformation("Creating new user automatically for email: {Email}", email);
@@ -170,16 +204,7 @@ namespace EduLab_Application.Services
                 {
                     await _userManager.AddToRoleAsync(newUser, SD.Student);
                     await _userManager.AddLoginAsync(newUser, info);
-                    var newToken = await _tokenService.GenerateAccessToken(newUser);
-                    await SendLoginNotificationEmailAsync(newUser);
-                    return new ExternalLoginCallbackResultDTO
-                    {
-                        IsNewUser = false,
-                        Email = newUser.Email,
-                        Message = "Account created and logged in successfully",
-                        ReturnUrl = returnUrl,
-                        Token = newToken
-                    };
+                    return await BuildAuthResultAsync(newUser, false, returnUrl);
                 }
                 else
                 {
@@ -538,7 +563,6 @@ namespace EduLab_Application.Services
 
             try
             {
-                var settings = new GoogleJsonWebSignature.ValidationSettings();
                 var audiences = new List<string>();
 
                 var googleClientId = _configuration?["Authentication:Google:ClientId"];
@@ -553,19 +577,30 @@ namespace EduLab_Application.Services
                 if (validAudiences != null && validAudiences.Length > 0)
                     audiences.AddRange(validAudiences);
 
-                if (audiences.Any())
-                    settings.Audience = audiences.Distinct().ToList();
-
-                GoogleJsonWebSignature.Payload payload;
-                try
+                if (!audiences.Any())
                 {
-                    payload = await GoogleJsonWebSignature.ValidateAsync(idToken, settings);
+                    _logger.LogError("Google mobile login rejected: no Google client IDs / ValidAudiences configured.");
+                    return new ExternalLoginCallbackResultDTO { Message = "Google authentication is not configured." };
                 }
-                catch (InvalidJwtException ex) when (settings.Audience != null && settings.Audience.Any())
+
+                if (_googleTokenVerifier == null)
                 {
-                    _logger.LogWarning(ex, "Google ID Token audience check failed for configured client IDs. Retrying cryptographic signature verification.");
-                    var fallbackSettings = new GoogleJsonWebSignature.ValidationSettings();
-                    payload = await GoogleJsonWebSignature.ValidateAsync(idToken, fallbackSettings);
+                    _logger.LogError("Google token verifier is not configured.");
+                    return new ExternalLoginCallbackResultDTO { Message = "Google authentication is not configured." };
+                }
+
+                var payload = await _googleTokenVerifier.VerifyAsync(idToken, audiences.Distinct(StringComparer.Ordinal).ToArray());
+
+                if (!payload.EmailVerified)
+                {
+                    _logger.LogWarning("Google mobile login rejected: email is not verified by Google.");
+                    return new ExternalLoginCallbackResultDTO { Message = "Google email is not verified." };
+                }
+
+                if (string.IsNullOrWhiteSpace(payload.Subject) || string.IsNullOrWhiteSpace(payload.Email))
+                {
+                    _logger.LogWarning("Google mobile login rejected: required identity claims are missing.");
+                    return new ExternalLoginCallbackResultDTO { Message = "Invalid Google token." };
                 }
 
                 var email = payload.Email;
@@ -617,9 +652,9 @@ namespace EduLab_Application.Services
 
                 return await BuildAuthResultAsync(newUser, true, null);
             }
-            catch (InvalidJwtException ex)
+            catch (InvalidExternalTokenException)
             {
-                _logger.LogError(ex, "Invalid Google idToken: {Message}", ex.Message);
+                _logger.LogWarning("Invalid Google ID token rejected.");
                 return new ExternalLoginCallbackResultDTO { Message = "Invalid Google token." };
             }
             catch (Exception ex)
@@ -643,14 +678,19 @@ namespace EduLab_Application.Services
             {
                 var requestUrl = $"https://graph.facebook.com/v19.0/me?fields=id,name,email,picture.width(400)&access_token={Uri.EscapeDataString(accessToken)}";
 
-                using var httpClient = _httpClientFactory != null ? _httpClientFactory.CreateClient() : new HttpClient();
+                if (_httpClientFactory == null)
+                {
+                    _logger.LogError("Facebook HTTP client factory is not configured.");
+                    return new ExternalLoginCallbackResultDTO { Message = "Facebook authentication is not configured." };
+                }
+
+                using var httpClient = _httpClientFactory.CreateClient();
                 httpClient.Timeout = TimeSpan.FromSeconds(15);
 
                 var response = await httpClient.GetAsync(requestUrl);
                 if (!response.IsSuccessStatusCode)
                 {
-                    var errorContent = await response.Content.ReadAsStringAsync();
-                    _logger.LogWarning("Facebook Graph API verification failed: {StatusCode}, {Error}", response.StatusCode, errorContent);
+                    _logger.LogWarning("Facebook Graph API verification failed: {StatusCode}", response.StatusCode);
                     return new ExternalLoginCallbackResultDTO { Message = "Invalid Facebook access token." };
                 }
 
@@ -745,6 +785,27 @@ namespace EduLab_Application.Services
             bool isNewUser,
             string? returnUrl)
         {
+            if (user.IsBanned || await _userManager.IsLockedOutAsync(user))
+            {
+                _logger.LogWarning("Blocked external login for banned or locked user {UserId}", user.Id);
+                return new ExternalLoginCallbackResultDTO
+                {
+                    Message = "Account is banned or locked."
+                };
+            }
+
+            if (user.TwoFactorEnabled)
+            {
+                _logger.LogInformation("External login requires 2FA verification for user {UserId}", user.Id);
+                return new ExternalLoginCallbackResultDTO
+                {
+                    IsNewUser = isNewUser,
+                    Email = user.Email,
+                    RequiresTwoFactor = true,
+                    Message = "Two-factor authentication is required."
+                };
+            }
+
             var accessToken = await _tokenService.GenerateAccessToken(user);
             var refreshToken = _tokenService.GenerateRefreshToken();
             var refreshTokenExpiry = DateTime.UtcNow.AddDays(7);

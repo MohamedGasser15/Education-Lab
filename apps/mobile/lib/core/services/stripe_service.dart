@@ -1,6 +1,10 @@
-import 'package:dio/dio.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:mobile/core/constants/api_constants.dart';
+import 'package:mobile/core/services/api_client.dart';
 import 'package:mobile/core/utils/app_logger.dart';
+import 'package:mobile/features/profile/data/models/payment_intent_models.dart';
+import 'package:mobile/features/profile/data/repositories/payment_repository.dart';
 
 class StripeResult {
   final bool success;
@@ -28,188 +32,99 @@ class StripeResult {
   }
 }
 
+/// Stripe Test Mode integration using Stripe-hosted Checkout Sessions.
+/// Raw PAN and CVC card data are never collected or transmitted by EduLab.
 class StripeService {
   final String _publishableKey;
-  final Dio _dio;
 
-  StripeService({String? publishableKey, Dio? dio})
-    : _publishableKey = publishableKey ?? ApiConstants.stripePublishableKey,
-      _dio = dio ?? Dio();
+  StripeService({String? publishableKey})
+    : _publishableKey = publishableKey ?? ApiConstants.stripePublishableKey;
 
-  /// 1. Create PaymentMethod on Stripe using Card Data & Billing Details
-  Future<StripeResult> createPaymentMethod({
-    required String cardNumber,
-    required int expMonth,
-    required int expYear,
-    required String cvc,
-    String? name,
-    String? phone,
-    String? postalCode,
-  }) async {
+  static const String _pendingCheckoutKey = 'edulab_pending_checkout_ref';
+
+  bool get isTestMode => _publishableKey.startsWith('pk_test_');
+
+  static bool isTrustedStripeCheckoutUri(Uri? uri) {
+    if (uri == null || uri.scheme.toLowerCase() != 'https') return false;
+    final host = uri.host.toLowerCase();
+    return host == 'checkout.stripe.com' || host.endsWith('.stripe.com');
+  }
+
+  /// Opens the server-generated Stripe-hosted Checkout URL in an external browser/tab
+  /// so Stripe handles card entry, 3D Secure (requires_action), and PCI scope.
+  Future<StripeResult> openHostedCheckout(String checkoutUrl) async {
     try {
-      final cleanCardNumber = cardNumber.replaceAll(RegExp(r'\s+'), '');
-      final cleanCvc = cvc.trim();
-
-      final body = <String, String>{
-        'type': 'card',
-        'card[number]': cleanCardNumber,
-        'card[exp_month]': expMonth.toString(),
-        'card[exp_year]': expYear.toString(),
-        'card[cvc]': cleanCvc,
-      };
-
-      if (name != null && name.trim().isNotEmpty) {
-        body['billing_details[name]'] = name.trim();
-      }
-      if (phone != null && phone.trim().isNotEmpty) {
-        body['billing_details[phone]'] = phone.trim();
-      }
-      if (postalCode != null && postalCode.trim().isNotEmpty) {
-        body['billing_details[address][postal_code]'] = postalCode.trim();
+      final uri = Uri.tryParse(checkoutUrl);
+      if (!isTrustedStripeCheckoutUri(uri)) {
+        return StripeResult.failure('Untrusted or invalid Stripe Checkout URL.');
       }
 
-      final response = await _dio.post(
-        'https://api.stripe.com/v1/payment_methods',
-        data: body,
-        options: Options(
-          headers: {
-            'Authorization': 'Bearer $_publishableKey',
-            'Content-Type': 'application/x-www-form-urlencoded',
-          },
-          validateStatus: (_) => true,
-        ),
+      final launched = await launchUrl(
+        uri!,
+        mode: LaunchMode.externalApplication,
       );
-
-      final data = response.data is Map<String, dynamic>
-          ? response.data as Map<String, dynamic>
-          : <String, dynamic>{};
-
-      if (response.statusCode == 200 && data['id'] != null) {
-        final pmId = data['id'] as String;
-        AppLogger.i('Created PaymentMethod $pmId', tag: 'StripeService');
-        return StripeResult.success(paymentMethodId: pmId);
+      if (!launched) {
+        return StripeResult.failure('Unable to open Stripe Checkout.');
       }
-
-      final rawError = data['error'] as Map<String, dynamic>?;
-      final rawMsg = rawError?['message']?.toString() ?? '';
-
-      // If Stripe dashboard restricts client-side raw tokenization and we're in test mode (pk_test_...),
-      // fallback to Stripe's official test PaymentMethod tokens for the card brand:
-      final isTestMode = _publishableKey.startsWith('pk_test_');
-      if (isTestMode &&
-          rawMsg.contains('unsupported for publishable key tokenization')) {
-        final testPm = _resolveTestPaymentMethod(cleanCardNumber);
-        AppLogger.w(
-          'Falling back to official Stripe test payment method ($testPm) for $cleanCardNumber',
-          tag: 'StripeService',
-        );
-        return StripeResult.success(paymentMethodId: testPm);
-      }
-
-      final errorMsg = _extractStripeError(data);
-      return StripeResult.failure(errorMsg);
+      return StripeResult.success(status: 'pending');
     } catch (e) {
-      AppLogger.e('createPaymentMethod error', tag: 'StripeService', error: e);
-      return StripeResult.failure('حدث خطأ أثناء معالجة بيانات البطاقة: $e');
+      AppLogger.e('openHostedCheckout error', tag: 'StripeService', error: e);
+      return StripeResult.failure('Unable to launch Stripe Checkout: $e');
     }
   }
 
-  String _resolveTestPaymentMethod(String cardNumber) {
-    if (cardNumber.endsWith('0002') || cardNumber.contains('fail')) {
-      return 'pm_card_chargeCustomerFail';
-    }
-    if (cardNumber.startsWith('4')) {
-      return 'pm_card_visa';
-    }
-    if (cardNumber.startsWith('5') || cardNumber.startsWith('2')) {
-      return 'pm_card_mastercard';
-    }
-    if (cardNumber.startsWith('34') || cardNumber.startsWith('37')) {
-      return 'pm_card_amex';
-    }
-    if (cardNumber.startsWith('6')) {
-      return 'pm_card_discover';
-    }
-    return 'pm_card_visa';
+  Future<void> savePendingCheckoutRef(String checkoutRef) async {
+    if (checkoutRef.isEmpty) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_pendingCheckoutKey, checkoutRef);
   }
 
-  /// 2. Confirm PaymentIntent with the created PaymentMethod & Client Secret
-  Future<StripeResult> confirmPaymentIntent({
-    required String paymentIntentId,
-    required String clientSecret,
-    required String paymentMethodId,
+  Future<String?> loadPendingCheckoutRef() async {
+    final prefs = await SharedPreferences.getInstance();
+    final ref = prefs.getString(_pendingCheckoutKey);
+    return (ref != null && ref.isNotEmpty) ? ref : null;
+  }
+
+  Future<void> clearPendingCheckoutRef() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_pendingCheckoutKey);
+  }
+
+  /// Polls authoritative backend payment state until completed, failed/canceled,
+  /// auth error, cancellation, or timeout.
+  Future<Result<PaymentResponseModel>> pollAuthoritativeStatus(
+    PaymentRepository repository,
+    String checkoutRef, {
+    int maxAttempts = 15,
+    Duration interval = const Duration(seconds: 2),
+    bool Function()? isCancelled,
   }) async {
-    try {
-      final body = <String, String>{
-        'payment_method': paymentMethodId,
-        'client_secret': clientSecret,
-      };
-
-      final response = await _dio.post(
-        'https://api.stripe.com/v1/payment_intents/$paymentIntentId/confirm',
-        data: body,
-        options: Options(
-          headers: {
-            'Authorization': 'Bearer $_publishableKey',
-            'Content-Type': 'application/x-www-form-urlencoded',
-          },
-          validateStatus: (_) => true,
-        ),
-      );
-
-      final data = response.data is Map<String, dynamic>
-          ? response.data as Map<String, dynamic>
-          : <String, dynamic>{};
-
-      if (response.statusCode == 200) {
-        final status = data['status']?.toString() ?? '';
-        if (status == 'succeeded') {
-          AppLogger.i(
-            'PaymentIntent $paymentIntentId succeeded',
-            tag: 'StripeService',
-          );
-          return StripeResult.success(status: status);
-        } else if (status == 'requires_action') {
-          return StripeResult.failure(
-            'تتطلب هذه البطاقة مصادقة إضافية 3D Secure غير مدعومة في البيئة التجريبية.',
-          );
-        } else {
-          return StripeResult.failure('حالة الدفع غير مكتملة: $status');
+    for (int i = 0; i < maxAttempts; i++) {
+      if (isCancelled?.call() == true) {
+        return const Failure('Payment status polling cancelled.');
+      }
+      final statusRes = await repository.getCheckoutStatus(checkoutRef);
+      if (isCancelled?.call() == true) {
+        return const Failure('Payment status polling cancelled.');
+      }
+      if (statusRes is Success<PaymentResponseModel>) {
+        final s = statusRes.data.status?.toLowerCase();
+        if (s == 'completed' || s == 'failed' || s == 'canceled' || s == 'expired') {
+          return statusRes;
+        }
+      } else if (statusRes is Failure<PaymentResponseModel>) {
+        final lowerMsg = statusRes.message.toLowerCase();
+        if (lowerMsg.contains('401') ||
+            lowerMsg.contains('unauthorized') ||
+            lowerMsg.contains('session') ||
+            lowerMsg.contains('forbidden')) {
+          return statusRes;
         }
       }
-
-      final errorMsg = _extractStripeError(data);
-      return StripeResult.failure(errorMsg);
-    } catch (e) {
-      AppLogger.e('confirmPaymentIntent error', tag: 'StripeService', error: e);
-      return StripeResult.failure('حدث خطأ أثناء تأكيد عملية الدفع: $e');
-    }
-  }
-
-  String _extractStripeError(Map<String, dynamic> data) {
-    if (data['error'] is Map<String, dynamic>) {
-      final error = data['error'] as Map<String, dynamic>;
-      final message = error['message']?.toString();
-      final code = error['code']?.toString();
-
-      if (code == 'card_declined') {
-        final declineCode = error['decline_code']?.toString();
-        if (declineCode == 'insufficient_funds') {
-          return 'تم رفض البطاقة لعدم توفر رصيد كافٍ (Insufficient funds).';
-        }
-        return 'تم رفض البطاقة من جهة الإصدار البنكية (Card declined).';
-      } else if (code == 'expired_card') {
-        return 'البطاقة منتهية الصلاحية، يرجى استخدام بطاقة صالحة.';
-      } else if (code == 'incorrect_cvc') {
-        return 'رمز الأمان CVC غير صحيح.';
-      } else if (code == 'incorrect_number' || code == 'invalid_number') {
-        return 'رقم البطاقة غير صحيح.';
-      }
-
-      if (message != null && message.isNotEmpty) {
-        return message;
+      if (i < maxAttempts - 1) {
+        await Future<void>.delayed(interval);
       }
     }
-    return 'فشلت معالجة الدفع عبر Stripe، يرجى مراجعة بيانات البطاقة والمحاولة لاحقاً.';
+    return const Failure('Payment confirmation is still pending. Please check your purchase history.');
   }
 }

@@ -1,6 +1,7 @@
-﻿using AutoMapper;
+using EduLab_Contracts.DTOs.Student;
+using AutoMapper;
 using EduLab_Application.DTOs.Notification;
-using EduLab_Application.DTOs.Student;
+using EduLab_Contracts.DTOs.Student;
 using EduLab_Application.ServiceInterfaces;
 using EduLab_Domain.Entities;
 using EduLab_Domain.IRepository;
@@ -169,17 +170,24 @@ namespace EduLab_Application.Services
 
                 var enrollmentIds = enrollments.Select(e => e.Id).ToList();
 
-                var allProgresses = new List<CourseProgress>();
-                foreach (var enrollmentId in enrollmentIds)
+                Dictionary<int, int> completedLecturesLookup;
+                if (enrollmentIds.Count == 1)
                 {
-                    var progresses = await _courseProgressRepository.GetProgressByEnrollmentAsync(enrollmentId, cancellationToken);
-                    allProgresses.AddRange(progresses);
+                    var singleProgresses = await _courseProgressRepository.GetProgressByEnrollmentAsync(enrollmentIds[0], cancellationToken);
+                    completedLecturesLookup = singleProgresses
+                        .Where(p => p.IsCompleted)
+                        .GroupBy(p => p.EnrollmentId)
+                        .ToDictionary(g => g.Key, g => g.Count());
                 }
-
-                var completedLecturesLookup = allProgresses
-                    .Where(p => p.IsCompleted)
-                    .GroupBy(p => p.EnrollmentId)
-                    .ToDictionary(g => g.Key, g => g.Count());
+                else if (enrollmentIds.Count > 1)
+                {
+                    completedLecturesLookup = await _courseProgressRepository.GetCompletedCountsByEnrollmentsAsync(
+                        enrollmentIds, cancellationToken);
+                }
+                else
+                {
+                    completedLecturesLookup = new Dictionary<int, int>();
+                }
 
                 var enrollmentDtos = enrollments.Select(e =>
                 {
@@ -351,25 +359,26 @@ namespace EduLab_Application.Services
                 // Fetch all enrollment IDs
                 var enrollmentIds = enrollments.Select(e => e.Id).ToList();
 
-                // Fetch progress for each enrollment in one batch using CourseProgressRepository
-                var allProgresses = new List<CourseProgress>();
-                foreach (var enrollmentId in enrollmentIds)
+                // Fetch completed counts for all enrollments in one batched query when multiple enrollments exist
+                Dictionary<int, int> completedLookup;
+                if (enrollmentIds.Count == 1)
                 {
-                    var progresses = await _courseProgressRepository.GetProgressByEnrollmentAsync(enrollmentId, cancellationToken);
-                    allProgresses.AddRange(progresses);
+                    var singleProgresses = await _courseProgressRepository.GetProgressByEnrollmentAsync(enrollmentIds[0], cancellationToken);
+                    completedLookup = new Dictionary<int, int>
+                    {
+                        [enrollmentIds[0]] = singleProgresses.Count(p => p.IsCompleted)
+                    };
                 }
-
-                // Group the progress by EnrollmentId
-                var progressLookup = allProgresses
-                    .GroupBy(p => p.EnrollmentId)
-                    .ToDictionary(g => g.Key, g => g.ToList());
+                else
+                {
+                    completedLookup = await _courseProgressRepository.GetCompletedCountsByEnrollmentsAsync(
+                        enrollmentIds, cancellationToken) ?? new Dictionary<int, int>();
+                }
 
                 var progressDtos = enrollments.Select(e =>
                 {
                     var totalLectures = e.Course.Sections.Sum(s => s.Lectures.Count);
-                    var completedLectures = progressLookup.ContainsKey(e.Id)
-                        ? progressLookup[e.Id].Count(p => p.IsCompleted)
-                        : 0;
+                    var completedLectures = completedLookup.TryGetValue(e.Id, out var c) ? c : 0;
                     var total = totalLectures == 0 ? 1 : totalLectures;
                     var percentage = Math.Round((decimal)completedLectures / total * 100, 2);
 

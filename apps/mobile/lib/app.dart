@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
@@ -102,10 +103,12 @@ class MyApp extends StatelessWidget {
                 ),
                 child: child ?? const SizedBox.shrink(),
               );
-              return DevicePreview.appBuilder(context, scaled);
+              return kDebugMode ? DevicePreview.appBuilder(context, scaled) : scaled;
             },
 
-            locale: DevicePreview.locale(context) ?? localeService.locale,
+            locale: kDebugMode
+                ? (DevicePreview.locale(context) ?? localeService.locale)
+                : localeService.locale,
             supportedLocales: AppLocalizations.supportedLocales.isEmpty
                 ? _supportedLocales
                 : AppLocalizations.supportedLocales,
@@ -134,6 +137,7 @@ class MyApp extends StatelessWidget {
               '/purchase-history': (context) => const PurchaseHistoryScreen(),
               '/teach-apply': (context) => const TeachApplicationScreen(),
               '/explore': (context) => const ExploreScreen(),
+              '/catalog': (context) => const ExploreScreen(),
               '/wishlist': (context) => const WishlistScreen(),
               '/my-courses': (context) => const LearningScreen(showTabs: false),
               '/my_courses': (context) => const LearningScreen(showTabs: false),

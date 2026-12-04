@@ -3,10 +3,15 @@ using System.Text.Json.Serialization;
 
 namespace EduLab_Application.Common
 {
+    public interface IApiResponseStatus
+    {
+        HttpStatusCode StatusCode { get; set; }
+    }
+
     /// <summary>
     /// Unified API Response (Backward Compatible + Enterprise)
     /// </summary>
-    public class ApiResponse<T>
+    public class ApiResponse<T> : IApiResponseStatus
     {
         public bool Success { get; set; }
 
@@ -20,12 +25,12 @@ namespace EduLab_Application.Common
         /// <summary>
         /// Message for client
         /// </summary>
-        public string Message { get; set; }
+        public string? Message { get; set; }
 
         /// <summary>
         /// Single error (old structure)
         /// </summary>
-        public string Error { get; set; }
+        public string? Error { get; set; }
 
         /// <summary>
         /// Multiple errors (new structure)
@@ -42,13 +47,13 @@ namespace EduLab_Application.Common
         /// <summary>
         /// Data (type-safe)
         /// </summary>
-        public T Data { get; set; }
+        public T? Data { get; set; }
 
         [JsonIgnore]
-        public object Result
+        public object? Result
         {
             get => Data;
-            set => Data = (T)value;
+            set => Data = (T?)value;
         }
 
         /// <summary>
@@ -58,7 +63,7 @@ namespace EduLab_Application.Common
 
         #region Factory Methods
 
-        public static ApiResponse<T> SuccessResponse(T data, string message = null)
+        public static ApiResponse<T> SuccessResponse(T? data, string? message = null)
         {
             return new ApiResponse<T>
             {
@@ -69,7 +74,7 @@ namespace EduLab_Application.Common
             };
         }
 
-        public static ApiResponse<T> FailResponse(string message, List<string> errors = null)
+        public static ApiResponse<T> FailResponse(string message, List<string>? errors = null)
         {
             return new ApiResponse<T>
             {

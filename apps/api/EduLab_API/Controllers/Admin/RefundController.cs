@@ -11,7 +11,7 @@ namespace EduLab_API.Controllers.Admin
     /// Controller for admin refund request management
     /// </summary>
     [Route("api/admin/refunds")]
-    [Authorize(Policy = "AdminArea")]
+    [Authorize(Policy = "ViewRefunds")]
     [ApiController]
     public class RefundController : ControllerBase
     {
@@ -59,6 +59,7 @@ namespace EduLab_API.Controllers.Admin
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>Processing result</returns>
         [HttpPost("{id}/accept")]
+        [Authorize(Policy = "ManageRefunds")]
         [ProducesResponseType(typeof(RefundResponseDto), StatusCodes.Status200OK)]
         public async Task<ActionResult<RefundResponseDto>> Accept(int id, CancellationToken cancellationToken = default)
         {
@@ -95,6 +96,7 @@ namespace EduLab_API.Controllers.Admin
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>Processing result</returns>
         [HttpPost("{id}/reject")]
+        [Authorize(Policy = "ManageRefunds")]
         [ProducesResponseType(typeof(RefundResponseDto), StatusCodes.Status200OK)]
         public async Task<ActionResult<RefundResponseDto>> Reject(int id, [FromBody] RejectRefundBody body, CancellationToken cancellationToken = default)
         {

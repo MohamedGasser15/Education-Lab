@@ -5,6 +5,7 @@ using EduLab_Application.Resources;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Text;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Localization;
@@ -24,6 +25,7 @@ namespace EduLab_Application.Services
         {
             _localizer = localizer;
         }
+        private static string Enc(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
         private static string HtmlLang(string lang) => lang.StartsWith("en") ? "en" : "ar";
         private static string HtmlDir(string lang) => lang.StartsWith("en") ? "ltr" : "rtl";
         private static string FontFamily(string lang) => lang.StartsWith("en") ? "'Inter', sans-serif" : "'Tajawal', sans-serif";
@@ -128,7 +130,7 @@ namespace EduLab_Application.Services
                                 <table role='presentation' dir='{dir}' width='100%' border='0' cellspacing='0' cellpadding='0' style='border-bottom:1px solid #eef2f7;'>
                                     <tr>
                                         <td align='{align}' dir='{dir}' style='padding:10px 0;color:#6b7280;font-size:13px;'>{_localizer["EmailFullName"]}</td>
-                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{user.FullName}</td>
+                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{Enc(user.FullName)}</td>
                                     </tr>
                                 </table>
                                 <table role='presentation' dir='{dir}' width='100%' border='0' cellspacing='0' cellpadding='0' style='border-bottom:1px solid #eef2f7;'>
@@ -140,13 +142,13 @@ namespace EduLab_Application.Services
                                 <table role='presentation' dir='{dir}' width='100%' border='0' cellspacing='0' cellpadding='0' style='border-bottom:1px solid #eef2f7;'>
                                     <tr>
                                         <td align='{align}' dir='{dir}' style='padding:10px 0;color:#6b7280;font-size:13px;'>{_localizer["EmailIPAddress"]}</td>
-                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{ipAddress}</td>
+                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{Enc(ipAddress)}</td>
                                     </tr>
                                 </table>
                                 <table role='presentation' dir='{dir}' width='100%' border='0' cellspacing='0' cellpadding='0'>
                                     <tr>
                                         <td align='{align}' dir='{dir}' style='padding:10px 0;color:#6b7280;font-size:13px;'>{_localizer["EmailDevice"]}</td>
-                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{deviceName}</td>
+                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{Enc(deviceName)}</td>
                                     </tr>
                                 </table>
                             </td>
@@ -428,7 +430,7 @@ namespace EduLab_Application.Services
                                 <table role='presentation' dir='{dir}' width='100%' border='0' cellspacing='0' cellpadding='0' style='border-bottom:1px solid #eef2f7;'>
                                     <tr>
                                         <td align='{align}' dir='{dir}' style='padding:10px 0;color:#6b7280;font-size:13px;'>{_localizer["EmailFullName"]}</td>
-                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{user.FullName}</td>
+                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{Enc(user.FullName)}</td>
                                     </tr>
                                 </table>
                                 <table role='presentation' dir='{dir}' width='100%' border='0' cellspacing='0' cellpadding='0' style='border-bottom:1px solid #eef2f7;'>
@@ -440,13 +442,13 @@ namespace EduLab_Application.Services
                                 <table role='presentation' dir='{dir}' width='100%' border='0' cellspacing='0' cellpadding='0' style='border-bottom:1px solid #eef2f7;'>
                                     <tr>
                                         <td align='{align}' dir='{dir}' style='padding:10px 0;color:#6b7280;font-size:13px;'>{_localizer["EmailIPAddress"]}</td>
-                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{ipAddress}</td>
+                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{Enc(ipAddress)}</td>
                                     </tr>
                                 </table>
                                 <table role='presentation' dir='{dir}' width='100%' border='0' cellspacing='0' cellpadding='0'>
                                     <tr>
                                         <td align='{align}' dir='{dir}' style='padding:10px 0;color:#6b7280;font-size:13px;'>{_localizer["EmailDevice"]}</td>
-                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{deviceName}</td>
+                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{Enc(deviceName)}</td>
                                     </tr>
                                 </table>
                             </td>
@@ -732,7 +734,7 @@ namespace EduLab_Application.Services
                                 <table role='presentation' dir='{dir}' width='100%' border='0' cellspacing='0' cellpadding='0' style='border-bottom:1px solid #eef2f7;'>
                                     <tr>
                                         <td align='{align}' dir='{dir}' style='padding:10px 0;color:#6b7280;font-size:13px;'>{_localizer["EmailFullName"]}</td>
-                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{user.FullName}</td>
+                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{Enc(user.FullName)}</td>
                                     </tr>
                                 </table>
                                 <table role='presentation' dir='{dir}' width='100%' border='0' cellspacing='0' cellpadding='0' style='border-bottom:1px solid #eef2f7;'>
@@ -1191,7 +1193,7 @@ namespace EduLab_Application.Services
                                 <table role='presentation' dir='{dir}' width='100%' border='0' cellspacing='0' cellpadding='0' style='border-bottom:1px solid #eef2f7;'>
                                     <tr>
                                         <td align='{align}' dir='{dir}' style='padding:10px 0;color:#6b7280;font-size:13px;'>{_localizer["EmailFullName"]}</td>
-                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{user.FullName}</td>
+                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{Enc(user.FullName)}</td>
                                     </tr>
                                 </table>
                                 <table role='presentation' dir='{dir}' width='100%' border='0' cellspacing='0' cellpadding='0' style='border-bottom:1px solid #eef2f7;'>
@@ -1216,7 +1218,7 @@ namespace EduLab_Application.Services
                         <tr>
                             <td align='{align}' dir='{dir}' style='padding:14px 16px;font-size:13px;color:#991b1b;line-height:1.5;'>
                                 <strong style='display:block;font-size:14px;font-weight:700;margin-bottom:2px;color:#7f1d1d;'>{_localizer["EmailNotes"]}</strong>
-                                {rejectionReason}
+                                {Enc(rejectionReason)}
                             </td>
                         </tr>
                     </table>")}
@@ -1358,13 +1360,13 @@ namespace EduLab_Application.Services
                                 <table role='presentation' dir='{dir}' width='100%' border='0' cellspacing='0' cellpadding='0' style='border-bottom:1px solid #fde68a;'>
                                     <tr>
                                         <td align='{align}' dir='{dir}' style='padding:10px 0;color:#92400e;font-size:13px;'>{_localizer["EmailReportWarnReasonLabel"]}</td>
-                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#78350f;font-size:13px;font-weight:600;'>{reasonLabel}</td>
+                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#78350f;font-size:13px;font-weight:600;'>{Enc(reasonLabel)}</td>
                                     </tr>
                                 </table>
                                 <table role='presentation' dir='{dir}' width='100%' border='0' cellspacing='0' cellpadding='0'>
                                     <tr>
                                         <td align='{align}' dir='{dir}' style='padding:10px 0;color:#92400e;font-size:13px;'>{_localizer["EmailReportWarnTargetLabel"]}</td>
-                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#78350f;font-size:13px;font-weight:600;'>{targetSummary}</td>
+                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#78350f;font-size:13px;font-weight:600;'>{Enc(targetSummary)}</td>
                                     </tr>
                                 </table>
                             </td>
@@ -1497,13 +1499,13 @@ namespace EduLab_Application.Services
                                 <table role='presentation' dir='{dir}' width='100%' border='0' cellspacing='0' cellpadding='0' style='border-bottom:1px solid #eef2f7;'>
                                     <tr>
                                         <td align='{align}' dir='{dir}' style='padding:10px 0;color:#6b7280;font-size:13px;'>{_localizer["EmailInstructorName"]}</td>
-                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{instructor.FullName}</td>
+                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{Enc(instructor.FullName)}</td>
                                     </tr>
                                 </table>
                                 <table role='presentation' dir='{dir}' width='100%' border='0' cellspacing='0' cellpadding='0' style='border-bottom:1px solid #eef2f7;'>
                                     <tr>
                                         <td align='{align}' dir='{dir}' style='padding:10px 0;color:#6b7280;font-size:13px;'>{_localizer["EmailCourseName"]}</td>
-                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{courseName}</td>
+                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{Enc(courseName)}</td>
                                     </tr>
                                 </table>
                                 <table role='presentation' dir='{dir}' width='100%' border='0' cellspacing='0' cellpadding='0' style='border-bottom:1px solid #eef2f7;'>
@@ -1649,7 +1651,7 @@ namespace EduLab_Application.Services
                 <td dir='{dir}' align='{align}' style='padding:28px 32px;' class='resp-pad'>
 
                     <div dir='{dir}' style='font-size:20px;font-weight:700;color:#0a1628;margin-bottom:8px;text-align:{align};'>
-                        {request.Title}
+                        {Enc(request.Title)}
                     </div>
 
                     <div dir='{dir}' style='color:#6b7280;font-size:14px;line-height:1.6;margin-bottom:24px;padding-bottom:16px;border-bottom:2px dashed #f0f2f5;text-align:{align};'>
@@ -1660,7 +1662,7 @@ namespace EduLab_Application.Services
                     <table role='presentation' dir='{dir}' width='100%' border='0' cellspacing='0' cellpadding='0' style='background-color:#f9fafb;border:1px solid #d1d5db;border-radius:12px;margin-bottom:24px;'>
                         <tr>
                             <td dir='{dir}' align='{align}' style='padding:20px;font-size:14px;color:#0a1628;line-height:1.6;white-space:pre-line;'>
-                                {request.Message}
+                                {Enc(request.Message)}
                             </td>
                         </tr>
                     </table>
@@ -1672,13 +1674,13 @@ namespace EduLab_Application.Services
                                 <table role='presentation' dir='{dir}' width='100%' border='0' cellspacing='0' cellpadding='0' style='border-bottom:1px solid #eef2f7;'>
                                     <tr>
                                         <td align='{align}' dir='{dir}' style='padding:10px 0;color:#6b7280;font-size:13px;'>{_localizer["EmailSender"]}</td>
-                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{instructor.FullName}</td>
+                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{Enc(instructor.FullName)}</td>
                                     </tr>
                                 </table>
                                 <table role='presentation' dir='{dir}' width='100%' border='0' cellspacing='0' cellpadding='0' style='border-bottom:1px solid #eef2f7;'>
                                     <tr>
                                         <td align='{align}' dir='{dir}' style='padding:10px 0;color:#6b7280;font-size:13px;'>{_localizer["EmailRecipient"]}</td>
-                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{student.FullName}</td>
+                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{Enc(student.FullName)}</td>
                                     </tr>
                                 </table>
                                 <table role='presentation' dir='{dir}' width='100%' border='0' cellspacing='0' cellpadding='0' style='border-bottom:1px solid #eef2f7;'>
@@ -1839,13 +1841,13 @@ namespace EduLab_Application.Services
                                 <table role='presentation' dir='{dir}' width='100%' border='0' cellspacing='0' cellpadding='0' style='border-bottom:1px solid #eef2f7;'>
                                     <tr>
                                         <td align='{align}' dir='{dir}' style='padding:10px 0;color:#6b7280;font-size:13px;'>{_localizer["EmailInstructorName"]}</td>
-                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{instructor.FullName}</td>
+                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{Enc(instructor.FullName)}</td>
                                     </tr>
                                 </table>
                                 <table role='presentation' dir='{dir}' width='100%' border='0' cellspacing='0' cellpadding='0' style='border-bottom:1px solid #eef2f7;'>
                                     <tr>
                                         <td align='{align}' dir='{dir}' style='padding:10px 0;color:#6b7280;font-size:13px;'>{_localizer["EmailCourseName"]}</td>
-                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{courseName}</td>
+                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{Enc(courseName)}</td>
                                     </tr>
                                 </table>
                                 <table role='presentation' dir='{dir}' width='100%' border='0' cellspacing='0' cellpadding='0' style='border-bottom:1px solid #eef2f7;'>
@@ -1870,7 +1872,7 @@ namespace EduLab_Application.Services
                         <tr>
                             <td align='{align}' dir='{dir}' style='padding:14px 16px;font-size:13px;color:#991b1b;line-height:1.5;'>
                                 <strong style='display:block;font-size:14px;font-weight:700;margin-bottom:2px;color:#7f1d1d;'>{_localizer["EmailReviewerNotes"]}</strong>
-                                {rejectionReason}
+                                {Enc(rejectionReason)}
                             </td>
                         </tr>
                     </table>")}
@@ -1966,7 +1968,7 @@ namespace EduLab_Application.Services
                                 <table role='presentation' dir='{dir}' width='100%' border='0' cellspacing='0' cellpadding='0' style='{borderStyle}'>
                                     <tr>
                                         <td align='{align}' dir='{dir}' style='padding:12px 0;vertical-align:middle;'>
-                                            <div style='font-weight:600;color:#0a1628;font-size:13px;line-height:1.4;'>{course.Title}</div>
+                                            <div style='font-weight:600;color:#0a1628;font-size:13px;line-height:1.4;'>{Enc(course.Title)}</div>
                                             <div style='color:#6b7280;font-size:12px;margin-top:2px;'>{_localizer["EmailByLabel"]} {course.Instructor?.FullName}</div>
                                         </td>
                                         <td align='{oppDir}' dir='{oppDir}' style='padding:12px 0;vertical-align:middle;font-weight:700;color:#059669;font-size:14px;white-space:nowrap;padding-{(isEn ? "left" : "right")}:12px;'>${Math.Max(0, course.Price - (course.Price * (course.Discount ?? 0) / 100)):F2}</td>
@@ -2160,7 +2162,7 @@ namespace EduLab_Application.Services
     <meta charset='UTF-8'>
     <meta name='viewport' content='width=device-width, initial-scale=1.0'>
     <meta http-equiv='X-UA-Compatible' content='IE=edge'>
-    <title>EduLab - {request.Title}</title>
+    <title>EduLab - {Enc(request.Title)}</title>
     <link href='{googleFontLink}' rel='stylesheet'>
     <style type='text/css'>
         body, table, td, a {{ font-family: {fontStack} !important; }}
@@ -2192,7 +2194,7 @@ namespace EduLab_Application.Services
                                 </table>
                             </td>
                             <td align='{oppDir}' dir='{oppDir}' style='vertical-align:middle;'>
-                                <span style='background-color:#f3f4f6;color:#374151;font-size:11px;font-weight:600;padding:4px 12px;border-radius:20px;border:1px solid #d1d5db;display:inline-block;'>{request.Title}</span>
+                                <span style='background-color:#f3f4f6;color:#374151;font-size:11px;font-weight:600;padding:4px 12px;border-radius:20px;border:1px solid #d1d5db;display:inline-block;'>{Enc(request.Title)}</span>
                             </td>
                         </tr>
                     </table>
@@ -2204,7 +2206,7 @@ namespace EduLab_Application.Services
                 <td dir='{dir}' align='{align}' style='padding:28px 32px;' class='resp-pad'>
 
                     <div dir='{dir}' style='font-size:20px;font-weight:700;color:#0a1628;margin-bottom:8px;text-align:{align};'>
-                        {request.Title}
+                        {Enc(request.Title)}
                     </div>
 
                     <div dir='{dir}' style='color:#6b7280;font-size:14px;line-height:1.6;margin-bottom:24px;padding-bottom:16px;border-bottom:2px dashed #f0f2f5;text-align:{align};'>
@@ -2215,7 +2217,7 @@ namespace EduLab_Application.Services
                     <table role='presentation' dir='{dir}' width='100%' border='0' cellspacing='0' cellpadding='0' style='background-color:#f9fafb;border:1px solid #d1d5db;border-radius:12px;margin-bottom:24px;'>
                         <tr>
                             <td dir='{dir}' align='{align}' style='padding:20px;font-size:14px;color:#0a1628;line-height:1.6;white-space:pre-line;'>
-                                {request.Message}
+                                {Enc(request.Message)}
                             </td>
                         </tr>
                     </table>
@@ -2667,7 +2669,7 @@ namespace EduLab_Application.Services
                                 <table role='presentation' dir='{dir}' width='100%' border='0' cellspacing='0' cellpadding='0'>
                                     <tr>
                                         <td align='{align}' dir='{dir}' style='padding:10px 0;color:#6b7280;font-size:13px;'>{_localizer["EmailRefundTransactionID"]}</td>
-                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{refundId}</td>
+                                        <td align='{oppDir}' dir='{oppDir}' style='padding:10px 0;color:#0a1628;font-size:13px;font-weight:600;'>{Enc(refundId)}</td>
                                     </tr>
                                 </table>
                             </td>
@@ -2964,9 +2966,9 @@ namespace EduLab_Application.Services
                         <tr>
                             <td align='center' dir='{dir}' style='padding:22px 16px;'>
                                 <div dir='{dir}' style='font-size:12px;font-weight:700;color:#2563eb;letter-spacing:1.5px;margin-bottom:8px;'>{_localizer["Cert_CertificateOfCompletion"]}</div>
-                                <div dir='{dir}' style='font-size:15px;font-weight:700;color:#0f172a;margin-bottom:4px;'>{courseTitle}</div>
+                                <div dir='{dir}' style='font-size:15px;font-weight:700;color:#0f172a;margin-bottom:4px;'>{Enc(courseTitle)}</div>
                                 <div dir='{dir}' style='font-size:12px;color:#64748b;'>
-                                    {_localizer["Cert_CertificateId"]}: <strong style='color:#0f172a;'>{certificateCode}</strong>
+                                    {_localizer["Cert_CertificateId"]}: <strong style='color:#0f172a;'>{Enc(certificateCode)}</strong>
                                 </div>
                             </td>
                         </tr>

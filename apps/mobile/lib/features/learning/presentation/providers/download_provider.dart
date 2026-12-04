@@ -106,9 +106,37 @@ class DownloadProvider extends ChangeNotifier {
   }) async {
     final rawUrl = isPdf ? certificate.fullPdfUrl : certificate.fullImageUrl;
 
-    // 1. If high-res client-rendered bytes are provided (100% reliable, zero 404s)
+    // 1. Prefer real PDF download from server when isPdf is requested and URL is available
+    if (isPdf && rawUrl.isNotEmpty) {
+      final item = await _service.startDownload(
+        id: certId(certificate.id),
+        itemId: certificate.id,
+        type: DownloadType.certificate,
+        title: certificate.courseTitle,
+        courseId: certificate.courseId,
+        courseTitle: certificate.courseTitle,
+        sourceUrl: rawUrl,
+        metadata: {
+          'code': certificate.certificateCode,
+          'studentName': certificate.studentName,
+          'isPdf': isPdf,
+        },
+      );
+      if (item != null && item.isCompleted) {
+        notifyListeners();
+        return true;
+      }
+    }
+
+    // 2. Client-rendered bytes (check PDF magic header vs PNG)
     if (renderedBytes != null && renderedBytes.isNotEmpty) {
-      final ext = isPdf ? '.png' : '.png';
+      final hasPdfHeader =
+          renderedBytes.length >= 4 &&
+          renderedBytes[0] == 0x25 &&
+          renderedBytes[1] == 0x50 &&
+          renderedBytes[2] == 0x44 &&
+          renderedBytes[3] == 0x46;
+      final ext = hasPdfHeader ? '.pdf' : '.png';
       final item = await _service.saveBytesAsDownload(
         id: certId(certificate.id),
         itemId: certificate.id,
@@ -124,7 +152,7 @@ class DownloadProvider extends ChangeNotifier {
         metadata: {
           'code': certificate.certificateCode,
           'studentName': certificate.studentName,
-          'isPdf': isPdf,
+          'isPdf': hasPdfHeader,
         },
       );
       notifyListeners();

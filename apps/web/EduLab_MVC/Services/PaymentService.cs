@@ -1,3 +1,4 @@
+using EduLab_Contracts.DTOs.Profile;
 // EduLab_MVC/Services/PaymentService.cs
 using EduLab_MVC.Common;
 using EduLab_MVC.Models.DTOs.Payment;

@@ -203,6 +203,8 @@ namespace EduLab_MVC.Controllers
         /// <param name="id">The role ID</param>
         /// <param name="cancellationToken">Cancellation token for async operation</param>
         /// <returns>Redirect to index with result message</returns>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> Delete(string id, CancellationToken cancellationToken = default)
         {
             _logger.LogInformation("MVC Controller: Deleting role with ID: {RoleId}", id);

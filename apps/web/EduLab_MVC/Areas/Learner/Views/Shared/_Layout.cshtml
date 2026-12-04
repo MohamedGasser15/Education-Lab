@@ -3,6 +3,7 @@
 @using Microsoft.Extensions.Localization
 @inject IStringLocalizer<SharedResources> Localizer
 @inject EduLab_MVC.Services.ServiceInterfaces.ISiteSettingsService _siteSettings
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
 
 @{
     var token = Context.Request.Cookies["AuthToken"];
@@ -22,10 +23,47 @@
     var brandSecond = siteName.Substring(splitAt);
 }
 <!DOCTYPE html>
-<html lang="@currentCulture" dir="@(isArabic ? "rtl" : "ltr")">
+<html lang="@currentCulture" dir="@(isArabic ? "rtl" : "ltr")" data-default-theme="@defaultTheme">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        html.theme-initializing *, html.theme-initializing *::before, html.theme-initializing *::after { transition: none !important; }
+        html:not(.dark) { background-color: #f9fafb; color-scheme: light; }
+        html.dark { background-color: #111827; color-scheme: dark; }
+    </style>
+    <script src="~/js/theme-init.js" asp-append-version="true"></script>
+    <meta name="csrf-token" content="@Antiforgery.GetAndStoreTokens(Context).RequestToken" />
+    <script>
+        (function () {
+            const getToken = () => document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            const origFetch = window.fetch;
+            window.fetch = function (input, init) {
+                init = init || {};
+                const method = (init.method || 'GET').toUpperCase();
+                const urlStr = typeof input === 'string' ? input : (input && input.url) || '';
+                const isSameOrigin = !urlStr.startsWith('http') || urlStr.startsWith(window.location.origin);
+                if (isSameOrigin && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+                    const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
+                    if (!headers.has('RequestVerificationToken')) {
+                        headers.set('RequestVerificationToken', getToken());
+                    }
+                    init.headers = headers;
+                }
+                return origFetch.call(this, input, init);
+            };
+            document.addEventListener('DOMContentLoaded', function () {
+                if (window.jQuery && window.jQuery.ajaxPrefilter) {
+                    window.jQuery.ajaxPrefilter(function (options, originalOptions, jqXHR) {
+                        const method = (options.type || 'GET').toUpperCase();
+                        if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+                            jqXHR.setRequestHeader('RequestVerificationToken', getToken());
+                        }
+                    });
+                }
+            });
+        })();
+    </script>
     <title>@ViewData["Title"] - @siteName</title>
     @if (!string.IsNullOrEmpty(siteDescription))
     {
@@ -65,30 +103,7 @@
             }
         }
     </script>
-    <script>
-        // Apply theme before rendering to prevent flash
-        (function() {
-            const savedTheme = localStorage.getItem('theme');
-            const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-            const siteDefaultTheme = '@defaultTheme';
-            let theme;
-            if (savedTheme) {
-                theme = savedTheme;
-            } else if (siteDefaultTheme === 'dark') {
-                theme = 'dark';
-            } else if (siteDefaultTheme === 'light') {
-                theme = 'light';
-            } else {
-                theme = systemPrefersDark ? 'dark' : 'light';
-            }
-
-            if (theme === 'dark') {
-                document.documentElement.classList.add('dark');
-            } else {
-                document.documentElement.classList.remove('dark');
-            }
-        })();
-    </script>
+    @* Theme initialized synchronously in <head> via ~/js/theme-init.js *@
     @await RenderSectionAsync("Styles", required: false)
     <style>
         html, body {

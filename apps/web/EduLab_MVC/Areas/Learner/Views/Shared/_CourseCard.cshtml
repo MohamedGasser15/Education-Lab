@@ -350,19 +350,30 @@
         right: auto;
     }
 
-    /* JS Dynamic Direction Overrides */
-    .course-hover-info.pos-left,
-    .course-hover-info.force-left {
+    /* JS Dynamic Direction Overrides (when not viewport-fixed) */
+    .course-hover-info:not(.is-floating).pos-left,
+    .course-hover-info:not(.is-floating).force-left {
         right: calc(100% + 14px) !important;
         left: auto !important;
         transform: translateX(6px);
     }
 
-    .course-hover-info.pos-right,
-    .course-hover-info.force-right {
+    .course-hover-info:not(.is-floating).pos-right,
+    .course-hover-info:not(.is-floating).force-right {
         left: calc(100% + 14px) !important;
         right: auto !important;
         transform: translateX(-6px);
+    }
+
+    .course-hover-info.is-floating {
+        position: fixed !important;
+        z-index: 9999 !important;
+        min-height: auto;
+        max-width: calc(100vw - 16px);
+        opacity: 1 !important;
+        visibility: visible !important;
+        pointer-events: auto !important;
+        transform: translateX(0) !important;
     }
 
     .group:hover .course-hover-info,
@@ -648,8 +659,14 @@
         border-color: rgba(159, 18, 57, 0.6) !important;
     }
 
+    .swiper-slide:hover,
+    .swiper-slide:focus-within {
+        z-index: 80 !important;
+        position: relative;
+    }
+
     .course-card-wrapper:hover {
-        z-index: 35;
+        z-index: 80;
     }
 
     /* Wishlist button tooltip - positioned as original (below button) with elevated z-index */
@@ -735,7 +752,7 @@
 <div class="swiper-slide">
     <div class="w-full h-full">
         <div class="course-card-wrapper relative group h-full cursor-pointer">
-            <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg transition-all duration-300 hover:shadow-xl hover:-translate-y-2 group h-full flex flex-col relative" onclick="window.location='@Url.Action("Details", "Course", new { area = "Learner", id = Model.Id })'">
+            <div class="bg-white dark:bg-gray-800 rounded-xl shadow-lg transition-all duration-300 hover:shadow-xl hover:-translate-y-2 group h-full flex flex-col relative" onclick="if (event.target.closest('button, a')) return; window.location='@Url.Action("Details", "Course", new { area = "Learner", id = Model.Id })'">
                 <div class="relative overflow-hidden rounded-t-xl">
                     <img src="@Model.ThumbnailUrl" alt="@Model.Title" loading="lazy" decoding="async" class="w-full h-40 object-cover transition-transform duration-500 group-hover:scale-110">
                     <div class="absolute inset-0 bg-gradient-to-t from-black to-transparent opacity-60"></div>
@@ -853,7 +870,7 @@
                             }
                             else if (isCourseInCart)
                             {
-                                <button onclick="event.stopPropagation(); toggleCart(@Model.Id, this)"
+                                <button type="button" onclick="event.preventDefault(); event.stopPropagation(); toggleCart(@Model.Id, this)"
                                         class="text-white bg-orange-500 px-3 py-2 rounded-lg text-sm transition-colors add-to-cart-btn active">
                                     <span class="btn-text"><i class="fas fa-shopping-cart me-1"></i> @Localizer["InCart"]</span>
                                     <span class="loading-spinner hidden">
@@ -863,7 +880,7 @@
                             }
                             else
                             {
-                                <button onclick="event.stopPropagation(); toggleCart(@Model.Id, this)"
+                                <button type="button" onclick="event.preventDefault(); event.stopPropagation(); toggleCart(@Model.Id, this)"
                                         class="text-white bg-blue-600 hover:bg-blue-700 px-3 py-2 rounded-lg text-sm transition-colors add-to-cart-btn">
                                     <span class="btn-text">@Localizer["AddToCart"]</span>
                                     <span class="loading-spinner hidden">
@@ -941,7 +958,7 @@
                         }
                         else if (isCourseInCart)
                         {
-                            <button onclick="event.stopPropagation(); toggleCart(@Model.Id, this)"
+                            <button type="button" onclick="event.preventDefault(); event.stopPropagation(); toggleCart(@Model.Id, this)"
                                     class="text-white bg-orange-500 px-4 py-2 rounded-lg text-base transition-colors flex items-center gap-2 add-to-cart-btn active">
                                 <span class="btn-text"><i class="fas fa-shopping-cart"></i> @Localizer["InCart"]</span>
                                 <span class="loading-spinner hidden">
@@ -951,7 +968,7 @@
                         }
                         else
                         {
-                            <button onclick="event.stopPropagation(); toggleCart(@Model.Id, this)"
+                            <button type="button" onclick="event.preventDefault(); event.stopPropagation(); toggleCart(@Model.Id, this)"
                                     class="text-white bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-lg text-base transition-colors flex items-center gap-2 add-to-cart-btn">
                                 <span class="btn-text">@Localizer["AddToCart"]</span>
                                 <span class="loading-spinner hidden">
@@ -969,16 +986,64 @@
     if (!window._courseCardTooltipInit) {
         window._courseCardTooltipInit = true;
 
+        function closeFloatingTooltip(tooltip) {
+            if (!tooltip) return;
+            if (tooltip._hideTimer) {
+                clearTimeout(tooltip._hideTimer);
+                tooltip._hideTimer = null;
+            }
+            tooltip.classList.remove('is-floating');
+            tooltip.style.left = '';
+            tooltip.style.right = '';
+            tooltip.style.top = '';
+            if (tooltip._originalParent && tooltip.parentNode !== tooltip._originalParent) {
+                if (tooltip._originalNextSibling && tooltip._originalNextSibling.parentNode === tooltip._originalParent) {
+                    tooltip._originalParent.insertBefore(tooltip, tooltip._originalNextSibling);
+                } else {
+                    tooltip._originalParent.appendChild(tooltip);
+                }
+            }
+        }
+
+        function scheduleCloseFloatingTooltip(tooltip, cardWrapper) {
+            if (!tooltip) return;
+            if (tooltip._hideTimer) clearTimeout(tooltip._hideTimer);
+            tooltip._hideTimer = setTimeout(function () {
+                const overCard = cardWrapper && cardWrapper.matches(':hover');
+                const overTip = tooltip.matches(':hover');
+                if (!overCard && !overTip) {
+                    closeFloatingTooltip(tooltip);
+                }
+            }, 90);
+        }
+
         // Efficient delegated capture listener - runs ONLY on mouseenter of that specific card
         document.addEventListener('mouseenter', function (e) {
             const target = e.target;
             if (!target || !target.classList || !target.classList.contains('course-card-wrapper')) return;
 
-            const tooltip = target.querySelector('.course-hover-info');
+            const tooltip = target._floatingTooltip || target.querySelector('.course-hover-info');
             if (!tooltip) return;
+            target._floatingTooltip = tooltip;
+
+            if (tooltip._hideTimer) {
+                clearTimeout(tooltip._hideTimer);
+                tooltip._hideTimer = null;
+            }
+
+            // Close any other currently open floating tooltip
+            document.querySelectorAll('body > .course-hover-info.is-floating').forEach(function (other) {
+                if (other !== tooltip) closeFloatingTooltip(other);
+            });
+
+            if (!tooltip._originalParent) {
+                tooltip._originalParent = target;
+                tooltip._originalNextSibling = tooltip.nextSibling;
+            }
 
             const rect = target.getBoundingClientRect();
             const winWidth = window.innerWidth || document.documentElement.clientWidth;
+            const winHeight = window.innerHeight || document.documentElement.clientHeight;
             const container = target.closest('.swiper-container') || target.closest('.category-block');
             const rightBound = container ? Math.min(container.getBoundingClientRect().right, winWidth) : winWidth;
             const leftBound = container ? Math.max(container.getBoundingClientRect().left, 0) : 0;
@@ -993,8 +1058,6 @@
 
             tooltip.classList.remove('pos-left', 'pos-right', 'force-left', 'force-right');
 
-            // In RTL, prefer opening to the LEFT (reading direction) unless space is insufficient
-            // In LTR, prefer opening to the RIGHT unless space is insufficient
             let openOnRight = false;
             if (isRtl) {
                 openOnRight = (spaceLeft < 335 && spaceRight >= 335);
@@ -1007,7 +1070,41 @@
             } else {
                 tooltip.classList.add('pos-left', 'force-left');
             }
+
+            // Portal to document.body so transformed Swiper ancestors and overflow:hidden containers never clip or offset position:fixed
+            if (tooltip.parentNode !== document.body) {
+                document.body.appendChild(tooltip);
+            }
+            if (!tooltip._portalBound) {
+                tooltip._portalBound = true;
+                tooltip.addEventListener('mouseleave', function () {
+                    scheduleCloseFloatingTooltip(tooltip, tooltip._originalParent);
+                });
+            }
+
+            tooltip.classList.add('is-floating');
+            const tooltipWidth = Math.min(tooltip.offsetWidth || 320, winWidth - 16);
+            const tooltipHeight = tooltip.offsetHeight || 356;
+
+            let fixedLeft = openOnRight ? (rect.right + 14) : (rect.left - tooltipWidth - 14);
+            fixedLeft = Math.max(8, Math.min(fixedLeft, winWidth - tooltipWidth - 8));
+            const fixedTop = Math.max(8, Math.min(rect.top - 8, winHeight - tooltipHeight - 8));
+
+            tooltip.style.left = fixedLeft + 'px';
+            tooltip.style.right = 'auto';
+            tooltip.style.top = fixedTop + 'px';
         }, true);
+
+        document.addEventListener('mouseleave', function (e) {
+            const target = e.target;
+            if (!target || !target.classList || !target.classList.contains('course-card-wrapper')) return;
+            const tooltip = target._floatingTooltip || target.querySelector('.course-hover-info');
+            scheduleCloseFloatingTooltip(tooltip, target);
+        }, true);
+
+        window.addEventListener('scroll', function () {
+            document.querySelectorAll('.course-hover-info.is-floating').forEach(closeFloatingTooltip);
+        }, { passive: true });
     }
 </script>
 <script>
@@ -1247,11 +1344,18 @@
             } else {
                 // If the response failed, try to get the message from the response
                 let errorMessage = 'Failed to update cart';
+                let requiresAuth = response.status === 401;
                 try {
                     const errorResult = await response.json();
                     errorMessage = errorResult.message || errorMessage;
+                    if (errorResult.requiresAuth) requiresAuth = true;
                 } catch (e) {
                     // If JSON parsing fails, use the default message
+                }
+                if (requiresAuth) {
+                    showError(errorMessage);
+                    setTimeout(() => { window.location.href = '/Learner/Auth/Login'; }, 1200);
+                    return;
                 }
                 throw new Error(errorMessage);
             }

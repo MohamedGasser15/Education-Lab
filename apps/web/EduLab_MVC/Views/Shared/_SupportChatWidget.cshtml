@@ -8,7 +8,6 @@
     var widgetCulture = CultureInfo.CurrentUICulture.Name;
     var widgetIsAr = widgetCulture.StartsWith("ar");
     var widgetApiBase = (SupportConfig["ApiBaseUrl"] ?? "").Replace("/api/", "").TrimEnd('/');
-    var widgetToken = Context.Items["AuthToken"] as string ?? Context.Request.Cookies["AuthToken"] ?? "";
     var widgetLoggedIn = !string.IsNullOrEmpty(Context.Request.Cookies["AuthToken"]);
     var hideFloatingButton = ViewData["SupportHideFloatingButton"] as bool? ?? false;
 }
@@ -332,7 +331,6 @@
     <script>
         (function() {
             const SPW_API = '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(widgetApiBase))';
-            const SPW_TOKEN = '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(widgetToken))';
             const SPW_IS_AR = @(widgetIsAr ? "true" : "false");
             const SPW_LOCALE = {
                 noConversations: '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(Localizer["NoConversations"].Value))',
@@ -386,10 +384,17 @@
 
             // ========== SignalR ==========
             function spwConnectHub() {
-                if (!window.signalR || !SPW_API || !SPW_TOKEN || spwConnection) return;
+                if (!window.signalR || !SPW_API || spwConnection) return;
 
                 spwConnection = new signalR.HubConnectionBuilder()
-                    .withUrl(SPW_API + '/hubs/support', { accessTokenFactory: () => SPW_TOKEN })
+                    .withUrl(SPW_API + '/hubs/support', {
+                        accessTokenFactory: async () => {
+                            const res = await fetch('/Learner/Support/GetSignalRToken');
+                            if (!res.ok) return '';
+                            const data = await res.json();
+                            return data.token || '';
+                        }
+                    })
                     .withAutomaticReconnect()
                     .build();
 

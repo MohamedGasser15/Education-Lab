@@ -1,3 +1,4 @@
+using EduLab_Contracts.DTOs.Profile;
 // EduLab_API/Controllers/Learner/PaymentController.cs
 using EduLab_Application.ServiceInterfaces;
 using EduLab_Domain.Entities;
@@ -62,7 +63,7 @@ namespace EduLab_API.Controllers.Learner
         /// Retrieves the current user's identifier from claims
         /// </summary>
         /// <returns>User identifier or null if not found</returns>
-        private string GetUserId()
+        private string? GetUserId()
         {
             return User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         }
@@ -131,6 +132,8 @@ namespace EduLab_API.Controllers.Learner
         [HttpPost("confirm-payment")]
         [ProducesResponseType(typeof(PaymentResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<ActionResult<PaymentResponse>> ConfirmPayment(
             [FromBody] string paymentIntentId,
@@ -140,13 +143,20 @@ namespace EduLab_API.Controllers.Learner
 
             try
             {
-                if (string.IsNullOrEmpty(paymentIntentId))
-                {
-                    return BadRequest(new { Message = "Payment intent ID is required" });
-                }
+                var userId = GetUserId();
+                if (string.IsNullOrEmpty(userId))
+                    return Unauthorized(new { Message = "User not authenticated" });
 
-                var response = await _paymentService.ConfirmPaymentAsync(paymentIntentId, cancellationToken);
+                if (string.IsNullOrEmpty(paymentIntentId))
+                    return BadRequest(new { Message = "Payment intent ID is required" });
+
+                var response = await _paymentService.ConfirmPaymentForUserAsync(userId, paymentIntentId, cancellationToken);
                 return Ok(response);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                _logger.LogWarning(ex, "Unauthorized payment confirmation attempt: {PaymentIntentId}", paymentIntentId);
+                return Forbid();
             }
             catch (ApplicationException ex)
             {
@@ -157,6 +167,33 @@ namespace EduLab_API.Controllers.Learner
             {
                 _logger.LogError(ex, "Unexpected error confirming payment: {PaymentIntentId}", paymentIntentId);
                 return StatusCode(500, new { Message = "An unexpected error occurred while confirming payment" });
+            }
+        }
+
+        [HttpGet("checkout-status/{referenceOrStripeId}")]
+        [ProducesResponseType(typeof(PaymentResponse), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        public async Task<ActionResult<PaymentResponse>> GetCheckoutStatus(
+            string referenceOrStripeId,
+            CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                var userId = GetUserId();
+                if (string.IsNullOrEmpty(userId))
+                    return Unauthorized(new { Message = "User not authenticated" });
+
+                var status = await _paymentService.GetCheckoutStatusAsync(userId, referenceOrStripeId, cancellationToken);
+                return Ok(status);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Forbid();
+            }
+            catch (ApplicationException ex)
+            {
+                return BadRequest(new { Message = ex.Message });
             }
         }
 
@@ -234,8 +271,8 @@ namespace EduLab_API.Controllers.Learner
                 var userData = new ProfileDTO
                 {
                     Id = user.Id,
-                    FullName = user.FullName,
-                    Email = user.Email,
+                    FullName = user.FullName ?? string.Empty,
+                    Email = user.Email ?? string.Empty,
                     PhoneNumber = user.PhoneNumber,
                     PostalCode = user.PostalCode
                 };
@@ -260,8 +297,10 @@ namespace EduLab_API.Controllers.Learner
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>Payment success response</returns>
         [HttpGet("success")]
-        [AllowAnonymous]
+        [Authorize]
         [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> PaymentSuccess(
             [FromQuery] string session_id,
@@ -271,12 +310,26 @@ namespace EduLab_API.Controllers.Learner
 
             try
             {
-                if (!string.IsNullOrEmpty(session_id))
-                {
-                    await _paymentService.ProcessPaymentSuccessAsync(session_id, cancellationToken);
-                }
+                var userId = GetUserId();
+                if (string.IsNullOrEmpty(userId))
+                    return Unauthorized(new { Message = "User not authenticated" });
 
-                return Ok(new { message = "Payment successful", session_id });
+                if (string.IsNullOrWhiteSpace(session_id))
+                    return BadRequest(new { Message = "Session ID is required" });
+
+                var result = await _paymentService.ProcessCheckoutSuccessForUserAsync(userId, session_id, cancellationToken);
+                if (!result.Success)
+                    return BadRequest(new { message = result.Message ?? "Payment not completed", session_id });
+
+                return Ok(new { message = "Payment successful", session_id, status = result.Status });
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Forbid();
+            }
+            catch (ApplicationException ex)
+            {
+                return BadRequest(new { Message = ex.Message });
             }
             catch (Exception ex)
             {

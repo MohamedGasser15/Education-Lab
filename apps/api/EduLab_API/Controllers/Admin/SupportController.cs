@@ -1,6 +1,6 @@
 using EduLab_API.Hubs;
 using EduLab_Application.Common.Constants;
-using EduLab_Application.DTOs.Support;
+using EduLab_Contracts.DTOs.Support;
 using EduLab_Application.ServiceInterfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -19,7 +19,7 @@ namespace EduLab_API.Controllers.Admin
     /// </summary>
     [Route("api/admin/support")]
     [ApiController]
-    [Authorize(Policy = "AdminArea")]
+    [Authorize(Policy = "ViewSupport")]
     public class SupportController : ControllerBase
     {
         private readonly ISupportService _supportService;
@@ -36,6 +36,11 @@ namespace EduLab_API.Controllers.Admin
             _logger = logger;
         }
 
+        private bool HasSupportPermission(string claimType) =>
+            User.IsInRole(SD.Admin) ||
+            User.HasClaim(c => string.Equals(c.Type, claimType, StringComparison.OrdinalIgnoreCase) &&
+                               string.Equals(c.Value, "true", StringComparison.OrdinalIgnoreCase));
+
         /// <summary>
         /// Gets all support conversations for the agents inbox
         /// </summary>
@@ -46,7 +51,7 @@ namespace EduLab_API.Controllers.Admin
         [HttpGet("conversations")]
         public async Task<ActionResult<List<AdminSupportConversationDto>>> GetConversations(CancellationToken cancellationToken = default)
         {
-            if (!User.HasClaim(c => c.Type == "ViewSupport"))
+            if (!HasSupportPermission("ViewSupport"))
                 return Forbid();
 
             var conversations = await _supportService.GetAllConversationsAsync(cancellationToken);
@@ -65,7 +70,7 @@ namespace EduLab_API.Controllers.Admin
         [HttpGet("conversations/{conversationId}")]
         public async Task<ActionResult<AdminSupportConversationDetailDto>> GetConversation(int conversationId, CancellationToken cancellationToken = default)
         {
-            if (!User.HasClaim(c => c.Type == "ViewSupport"))
+            if (!HasSupportPermission("ViewSupport"))
                 return Forbid();
 
             var detail = await _supportService.GetConversationDetailAsync(conversationId, cancellationToken);
@@ -91,9 +96,10 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="403">If the user lacks the HandleSupport claim</response>
         /// <response code="404">If the conversation was not found</response>
         [HttpPost("conversations/{conversationId}/messages")]
+        [Authorize(Policy = "HandleSupport")]
         public async Task<ActionResult<SupportMessageDto>> SendMessage(int conversationId, [FromBody] SendSupportMessageRequest request, CancellationToken cancellationToken = default)
         {
-            if (!User.HasClaim(c => c.Type == "HandleSupport"))
+            if (!HasSupportPermission("HandleSupport"))
                 return Forbid();
 
             var agentId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
@@ -138,9 +144,10 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="403">If the user lacks the HandleSupport claim</response>
         /// <response code="404">If the conversation was not found</response>
         [HttpPost("conversations/{conversationId}/status")]
+        [Authorize(Policy = "HandleSupport")]
         public async Task<IActionResult> SetStatus(int conversationId, [FromBody] SetConversationStatusRequest request, CancellationToken cancellationToken = default)
         {
-            if (!User.HasClaim(c => c.Type == "HandleSupport"))
+            if (!HasSupportPermission("HandleSupport"))
                 return Forbid();
 
             var success = await _supportService.SetConversationStatusAsync(conversationId, request?.Open == true, cancellationToken);
@@ -166,7 +173,7 @@ namespace EduLab_API.Controllers.Admin
         [HttpGet("unread-count")]
         public async Task<ActionResult<int>> GetUnreadCount(CancellationToken cancellationToken = default)
         {
-            if (!User.HasClaim(c => c.Type == "ViewSupport"))
+            if (!HasSupportPermission("ViewSupport"))
                 return Forbid();
 
             var count = await _supportService.GetAgentUnreadCountAsync(cancellationToken);
@@ -181,9 +188,10 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="200">Returns the count of marked messages</response>
         /// <response code="403">If the user lacks the HandleSupport claim</response>
         [HttpPost("mark-all-read")]
+        [Authorize(Policy = "HandleSupport")]
         public async Task<ActionResult<int>> MarkAllRead(CancellationToken cancellationToken = default)
         {
-            if (!User.HasClaim(c => c.Type == "HandleSupport"))
+            if (!HasSupportPermission("HandleSupport"))
                 return Forbid();
 
             var marked = await _supportService.MarkAllUserMessagesReadAsync(cancellationToken);

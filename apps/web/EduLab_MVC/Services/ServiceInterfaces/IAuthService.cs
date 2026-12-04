@@ -59,7 +59,7 @@ namespace EduLab_MVC.Services.ServiceInterfaces
         /// <summary>
         /// Saves authentication tokens to cookies.
         /// </summary>
-        void SaveTokensToCookies(string accessToken, string refreshToken, DateTime refreshTokenExpiry);
+        void SaveTokensToCookies(string accessToken, string refreshToken, DateTime refreshTokenExpiry, bool rememberMe = true);
 
         #endregion
 

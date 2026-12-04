@@ -16,7 +16,7 @@ namespace EduLab_Application.ServiceInterfaces
         /// <param name="folder">Destination folder within the storage</param>
         /// <param name="cancellationToken">Cancellation token to cancel the operation</param>
         /// <returns>The URL of the uploaded file</returns>
-        Task<string> UploadFileAsync(IFormFile file, string folder, CancellationToken cancellationToken = default);
+        Task<string?> UploadFileAsync(IFormFile file, string folder, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Uploads a base64-encoded file to the storage
@@ -26,7 +26,7 @@ namespace EduLab_Application.ServiceInterfaces
         /// <param name="fileExtension">Extension of the file</param>
         /// <param name="cancellationToken">Cancellation token to cancel the operation</param>
         /// <returns>The URL of the uploaded file</returns>
-        Task<string> UploadBase64FileAsync(string base64String, string folder, string fileExtension, CancellationToken cancellationToken = default);
+        Task<string?> UploadBase64FileAsync(string base64String, string folder, string fileExtension, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Deletes a file from the storage

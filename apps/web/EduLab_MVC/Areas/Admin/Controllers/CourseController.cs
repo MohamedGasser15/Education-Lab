@@ -111,6 +111,9 @@ namespace EduLab_MVC.Areas.Admin.Controllers
                 {
                     courses = courses
                         .Where(c => c.InstructorId == edulabInstructorId || c.InstructorId == SD.EduLabInstructorId || c.Status != SD.CourseStatusDraft)
+                        .OrderBy(c => c.Status == SD.CourseStatusPending ? 0 : c.Status != SD.CourseStatusApproved ? 1 : 2)
+                        .ThenByDescending(c => c.CreatedAt)
+                        .ThenByDescending(c => c.Id)
                         .ToList();
                 }
 

@@ -1,20 +1,22 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:mobile/features/courses/data/models/course_rating_model.dart';
 import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
 import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/core/extensions/localization_ext.dart';
+import 'package:mobile/core/services/auth_storage_service.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 import 'package:mobile/core/utils/app_snackbar.dart';
 import 'package:mobile/core/widgets/app_button.dart';
 import 'package:mobile/core/widgets/app_network_image.dart';
-import 'package:mobile/core/widgets/skeleton/app_skeleton.dart';
 import 'package:mobile/features/courses/data/models/course_details_model.dart';
 import 'package:mobile/features/courses/presentation/screens/certificate_view_screen.dart';
 import 'package:mobile/features/courses/presentation/widgets/fullscreen_video_player.dart';
+import 'package:mobile/features/courses/presentation/widgets/lesson_player_chrome.dart';
+import 'package:mobile/features/courses/presentation/widgets/lesson_player_overview_tab.dart';
+import 'package:mobile/features/courses/presentation/widgets/lesson_player_ratings_tab.dart';
 import 'package:mobile/features/learning/data/models/lecture_comment_model.dart';
 import 'package:mobile/features/learning/presentation/providers/course_learning_provider.dart';
 import 'package:mobile/features/learning/presentation/providers/enrollment_provider.dart';
@@ -36,6 +38,8 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen>
 
   // Real Video Player Controller State
   VideoPlayerController? _videoController;
+  int _videoInitGeneration = 0;
+  final ValueNotifier<double> _playbackTickNotifier = ValueNotifier<double>(0.0);
   bool _isNativeVideo = false;
   bool _isOfflinePlayback = false;
   bool _isBuffering = false;
@@ -59,11 +63,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen>
   // Comment & Reply & Rating Inputs
   final TextEditingController _commentController = TextEditingController();
   final TextEditingController _replyController = TextEditingController();
-  final TextEditingController _ratingReviewController = TextEditingController();
-  int _userRatingValue = 5;
-  bool _isEditingExistingRating = false;
   int? _replyingToCommentId;
-  bool _isDescriptionExpanded = false;
 
   bool _isInitialized = false;
 
@@ -158,8 +158,10 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen>
   }
 
   Future<void> _initVideoForLecture(CourseLectureModel lecture) async {
+    final initGen = ++_videoInitGeneration;
     _simulatedTimer?.cancel();
     await _disposeVideoController();
+    if (!mounted || initGen != _videoInitGeneration) return;
 
     if (lecture.isArticle) {
       if (mounted) {
@@ -200,21 +202,25 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen>
             file,
             videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
           );
-          _videoController = controller;
           await controller.initialize();
-          if (mounted && _currentPlayingLectureId == lecture.id) {
-            controller.addListener(_videoListener);
-            await controller.setPlaybackSpeed(_playbackSpeed);
-            await controller.setVolume(_isMuted ? 0.0 : 1.0);
-            await controller.play();
-            setState(() {
-              _isNativeVideo = true;
-              _isOfflinePlayback = true;
-              _isBuffering = false;
-              _isPlaying = true;
-            });
-            nativeSuccess = true;
+          if (!mounted ||
+              initGen != _videoInitGeneration ||
+              _currentPlayingLectureId != lecture.id) {
+            await controller.dispose();
+            return;
           }
+          _videoController = controller;
+          controller.addListener(_videoListener);
+          await controller.setPlaybackSpeed(_playbackSpeed);
+          await controller.setVolume(_isMuted ? 0.0 : 1.0);
+          await controller.play();
+          setState(() {
+            _isNativeVideo = true;
+            _isOfflinePlayback = true;
+            _isBuffering = false;
+            _isPlaying = true;
+          });
+          nativeSuccess = true;
         }
       }
     } catch (e) {
@@ -227,25 +233,43 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen>
         url.isNotEmpty &&
         (url.startsWith('http://') || url.startsWith('https://'))) {
       try {
+        final videoHeaders = <String, String>{};
+        final videoUri = Uri.tryParse(url);
+        final apiUri = Uri.tryParse(ApiConstants.baseUrl);
+        if (videoUri != null &&
+            apiUri != null &&
+            videoUri.host.isNotEmpty &&
+            videoUri.host.toLowerCase() == apiUri.host.toLowerCase()) {
+          final token = await AuthStorageService.getAccessToken();
+          if (token != null && token.isNotEmpty) {
+            videoHeaders['Authorization'] = 'Bearer $token';
+          }
+        }
+
         final controller = VideoPlayerController.networkUrl(
           Uri.parse(url),
+          httpHeaders: videoHeaders,
           videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
         );
-        _videoController = controller;
         await controller.initialize();
-        if (mounted && _currentPlayingLectureId == lecture.id) {
-          controller.addListener(_videoListener);
-          await controller.setPlaybackSpeed(_playbackSpeed);
-          await controller.setVolume(_isMuted ? 0.0 : 1.0);
-          await controller.play();
-          setState(() {
-            _isNativeVideo = true;
-            _isOfflinePlayback = false;
-            _isBuffering = false;
-            _isPlaying = true;
-          });
-          nativeSuccess = true;
+        if (!mounted ||
+            initGen != _videoInitGeneration ||
+            _currentPlayingLectureId != lecture.id) {
+          await controller.dispose();
+          return;
         }
+        _videoController = controller;
+        controller.addListener(_videoListener);
+        await controller.setPlaybackSpeed(_playbackSpeed);
+        await controller.setVolume(_isMuted ? 0.0 : 1.0);
+        await controller.play();
+        setState(() {
+          _isNativeVideo = true;
+          _isOfflinePlayback = false;
+          _isBuffering = false;
+          _isPlaying = true;
+        });
+        nativeSuccess = true;
       } catch (_) {
         nativeSuccess = false;
       }
@@ -272,14 +296,16 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen>
         return;
       }
       if (_isPlaying && !_isBuffering) {
-        setState(() {
-          _simulatedSeconds += 0.25 * _playbackSpeed;
-          if (_simulatedSeconds >= _simulatedTotalSeconds) {
+        _simulatedSeconds += 0.25 * _playbackSpeed;
+        if (_simulatedSeconds >= _simulatedTotalSeconds) {
+          setState(() {
             _simulatedSeconds = _simulatedTotalSeconds;
             _isPlaying = false;
-            _onVideoCompleted();
-          }
-        });
+          });
+          _onVideoCompleted();
+        } else {
+          _playbackTickNotifier.value = _simulatedSeconds;
+        }
       }
     });
   }
@@ -295,7 +321,8 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen>
         _isBuffering = isBuffering;
       });
     } else {
-      setState(() {});
+      _playbackTickNotifier.value =
+          _videoController!.value.position.inMilliseconds.toDouble();
     }
 
     if (_videoController!.value.isInitialized &&
@@ -318,14 +345,15 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen>
 
   @override
   void dispose() {
+    _videoInitGeneration++;
     WidgetsBinding.instance.removeObserver(this);
     _controlsTimer?.cancel();
     _simulatedTimer?.cancel();
+    _playbackTickNotifier.dispose();
     _waveController.dispose();
     _tabController.dispose();
     _commentController.dispose();
     _replyController.dispose();
-    _ratingReviewController.dispose();
     if (_videoController != null) {
       try {
         _videoController!.pause();
@@ -1192,7 +1220,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen>
                         ),
                         const SizedBox(width: 4),
                         Text(
-                          isAr ? 'أوفلاين بدون إنترنت' : 'Offline Mode',
+                          isAr ? 'ط£ظˆظپظ„ط§ظٹظ† ط¨ط¯ظˆظ† ط¥ظ†طھط±ظ†طھ' : 'Offline Mode',
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 10,
@@ -1477,7 +1505,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen>
               ),
             ),
             subtitle: Text(
-              '${section.getFormattedDuration(context)} • ${context.loc.playerLessonsCount(section.lectures.length.toString())}',
+              '${section.getFormattedDuration(context)} â€¢ ${context.loc.playerLessonsCount(section.lectures.length.toString())}',
               style: TextStyle(
                 fontSize: 11,
                 color: textSubColor,
@@ -1619,7 +1647,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen>
                         downloadProvider.cancelLectureDownload(lecture.id);
                         AppSnackbar.show(
                           context,
-                          isAr ? 'تم إلغاء التنزيل' : 'Download cancelled',
+                          isAr ? 'طھظ… ط¥ظ„ط؛ط§ط، ط§ظ„طھظ†ط²ظٹظ„' : 'Download cancelled',
                         );
                       },
                       child: Padding(
@@ -1672,12 +1700,12 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen>
                       color: textSubColor,
                       padding: const EdgeInsets.all(4),
                       constraints: const BoxConstraints(),
-                      tooltip: isAr ? 'تنزيل المحاضرة' : 'Download lesson',
+                      tooltip: isAr ? 'طھظ†ط²ظٹظ„ ط§ظ„ظ…ط­ط§ط¶ط±ط©' : 'Download lesson',
                       onPressed: () async {
                         AppSnackbar.show(
                           context,
                           isAr
-                              ? 'جاري بدء تنزيل المحاضرة...'
+                              ? 'ط¬ط§ط±ظٹ ط¨ط¯ط، طھظ†ط²ظٹظ„ ط§ظ„ظ…ط­ط§ط¶ط±ط©...'
                               : 'Starting download...',
                         );
                         final success =
@@ -1690,7 +1718,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen>
                           AppSnackbar.showSuccess(
                             context,
                             isAr
-                                ? 'تم اكتمال تنزيل المحاضرة بنجاح!'
+                                ? 'طھظ… ط§ظƒطھظ…ط§ظ„ طھظ†ط²ظٹظ„ ط§ظ„ظ…ط­ط§ط¶ط±ط© ط¨ظ†ط¬ط§ط­!'
                                 : 'Lesson downloaded successfully!',
                           );
                         }
@@ -1777,7 +1805,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen>
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '${isAr ? 'الحجم' : 'Size'}: ${item.formattedSize} • ${isAr ? 'جاهزة للمشاهدة بدون إنترنت' : 'Ready for offline playback'}',
+                          '${isAr ? 'ط§ظ„ط­ط¬ظ…' : 'Size'}: ${item.formattedSize} â€¢ ${isAr ? 'ط¬ط§ظ‡ط²ط© ظ„ظ„ظ…ط´ط§ظ‡ط¯ط© ط¨ط¯ظˆظ† ط¥ظ†طھط±ظ†طھ' : 'Ready for offline playback'}',
                           style: TextStyle(
                             fontSize: 11.5,
                             color: textSubColor,
@@ -1791,7 +1819,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen>
               ),
               const SizedBox(height: 20),
               AppButton(
-                text: isAr ? 'حذف من التنزيلات المحلية' : 'Delete Download',
+                text: isAr ? 'ط­ط°ظپ ظ…ظ† ط§ظ„طھظ†ط²ظٹظ„ط§طھ ط§ظ„ظ…ط­ظ„ظٹط©' : 'Delete Download',
                 outlined: true,
                 textColor: Colors.redAccent,
                 icon: Icons.delete_outline_rounded,
@@ -1801,7 +1829,7 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen>
                   if (context.mounted) {
                     AppSnackbar.show(
                       context,
-                      isAr ? 'تم حذف تنزيل المحاضرة بنجاح' : 'Download deleted',
+                      isAr ? 'طھظ… ط­ط°ظپ طھظ†ط²ظٹظ„ ط§ظ„ظ…ط­ط§ط¶ط±ط© ط¨ظ†ط¬ط§ط­' : 'Download deleted',
                     );
                   }
                 },
@@ -1824,936 +1852,16 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen>
     bool isDark,
     bool isAr,
   ) {
-    final lecture = provider.currentLecture;
-    final section =
-        (provider.currentSectionIndex >= 0 &&
-            provider.currentSectionIndex < course.sections.length)
-        ? course.sections[provider.currentSectionIndex]
-        : null;
-
-    final hasDescription =
-        course.description.trim().isNotEmpty ||
-        course.shortDescription.trim().isNotEmpty;
-    final descriptionText = course.description.trim().isNotEmpty
-        ? course.description.trim()
-        : course.shortDescription.trim();
-
-    return ListView(
-      physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.all(16),
-      children: [
-        // 1. Current Lecture Context Header Card
-        if (lecture != null) ...[
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: cardBg,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: AppColors.primary.withValues(alpha: 0.25),
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            lecture.isArticle
-                                ? Icons.article_rounded
-                                : Icons.play_circle_filled_rounded,
-                            color: AppColors.primary,
-                            size: 13,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            lecture.isArticle
-                                ? context.loc.playerArticleBadge
-                                : context.loc.playerVideoBadge,
-                            style: const TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.primary,
-                              fontFamily: 'Tajawal',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (section != null) ...[
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          section.title,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: textSubColor,
-                            fontFamily: 'Tajawal',
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(width: 6),
-                    Text(
-                      lecture.formattedDuration,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: textSubColor,
-                        fontFamily: 'Inter',
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  lecture.title,
-                  style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.bold,
-                    color: textColor,
-                    fontFamily: 'Tajawal',
-                  ),
-                ),
-                if (lecture.isVideo &&
-                    lecture.videoUrl != null &&
-                    lecture.videoUrl!.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Consumer<DownloadProvider>(
-                    builder: (context, downloadProvider, _) {
-                      final isDownloaded =
-                          downloadProvider.isLectureDownloaded(lecture.id);
-                      final isDownloading =
-                          downloadProvider.isLectureDownloading(lecture.id);
-                      final progress =
-                          downloadProvider.getLectureProgress(lecture.id);
-
-                      if (isDownloading) {
-                        return Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.primary.withValues(alpha: 0.08),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: AppColors.primary.withValues(alpha: 0.2),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  value: progress > 0 ? progress : null,
-                                  strokeWidth: 2.5,
-                                  color: AppColors.primary,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  isAr
-                                      ? 'جاري تنزيل الفيديو... ${(progress * 100).toStringAsFixed(0)}%'
-                                      : 'Downloading video... ${(progress * 100).toStringAsFixed(0)}%',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.primary,
-                                    fontFamily: 'Tajawal',
-                                  ),
-                                ),
-                              ),
-                              TextButton(
-                                onPressed:
-                                    () => downloadProvider.cancelLectureDownload(
-                                      lecture.id,
-                                    ),
-                                style: TextButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 4,
-                                  ),
-                                  minimumSize: Size.zero,
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                ),
-                                child: Text(
-                                  isAr ? 'إلغاء' : 'Cancel',
-                                  style: const TextStyle(
-                                    color: Colors.redAccent,
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      }
-
-                      if (isDownloaded) {
-                        return InkWell(
-                          onTap:
-                              () => _showDownloadedLectureSheet(
-                                context,
-                                lecture,
-                                downloadProvider,
-                                isAr,
-                                isDark,
-                              ),
-                          borderRadius: BorderRadius.circular(10),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(
-                                0xFF059669,
-                              ).withValues(alpha: 0.08),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: const Color(
-                                  0xFF059669,
-                                ).withValues(alpha: 0.25),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.check_circle_rounded,
-                                  color: Color(0xFF059669),
-                                  size: 18,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    isAr
-                                        ? 'تم تنزيل المحاضرة (متاحة أوفلاين بدون إنترنت)'
-                                        : 'Downloaded (Available Offline)',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: Color(0xFF059669),
-                                      fontFamily: 'Tajawal',
-                                    ),
-                                  ),
-                                ),
-                                const Icon(
-                                  Icons.keyboard_arrow_down_rounded,
-                                  color: Color(0xFF059669),
-                                  size: 18,
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      }
-
-                      return InkWell(
-                        onTap: () async {
-                          AppSnackbar.show(
-                            context,
-                            isAr
-                                ? 'جاري بدء تنزيل المحاضرة...'
-                                : 'Starting download...',
-                          );
-                          final success =
-                              await downloadProvider.downloadLecture(
-                                lecture: lecture,
-                                courseId: course.id,
-                                courseTitle: course.title,
-                              );
-                          if (context.mounted && success) {
-                            AppSnackbar.showSuccess(
-                              context,
-                              isAr
-                                  ? 'تم اكتمال تنزيل المحاضرة بنجاح!'
-                                  : 'Lesson downloaded successfully!',
-                            );
-                          }
-                        },
-                        borderRadius: BorderRadius.circular(10),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            color:
-                                isDark
-                                    ? AppColors.darkSurfaceMuted
-                                    : const Color(0xFFF8FAFC),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: borderColor),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Icons.download_for_offline_outlined,
-                                color: AppColors.primary,
-                                size: 18,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  isAr
-                                      ? 'تحميل المحاضرة للمشاهدة بدون إنترنت'
-                                      : 'Download for offline viewing',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: textColor,
-                                    fontFamily: 'Tajawal',
-                                  ),
-                                ),
-                              ),
-                              const Icon(
-                                Icons.arrow_forward_ios_rounded,
-                                size: 12,
-                                color: AppColors.primary,
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-        ],
-
-        // 2. Article Reader Card (If active lecture is an Article)
-        if (lecture != null && lecture.isArticle) ...[
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: cardBg,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: const Color(0xFF10B981).withValues(alpha: 0.3),
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(
-                    0xFF10B981,
-                  ).withValues(alpha: isDark ? 0.15 : 0.05),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.menu_book_rounded,
-                      color: Color(0xFF10B981),
-                      size: 20,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      context.loc.playerFullArticleContent,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF10B981),
-                        fontFamily: 'Tajawal',
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Divider(color: borderColor),
-                const SizedBox(height: 10),
-                Text(
-                  (lecture.articleContent != null &&
-                          lecture.articleContent!.trim().isNotEmpty)
-                      ? lecture.articleContent!
-                      : context.loc.playerArticlePlaceholder,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: textColor,
-                    height: 1.65,
-                    fontFamily: 'Tajawal',
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-        ],
-
-        // 3. Course Description / Overview Card
-        if (hasDescription) ...[
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: cardBg,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: borderColor),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.info_outline_rounded,
-                      color: AppColors.primary,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      context.loc.playerAboutCourseTitle,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: textColor,
-                        fontFamily: 'Tajawal',
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  descriptionText,
-                  maxLines: _isDescriptionExpanded ? null : 3,
-                  overflow: _isDescriptionExpanded
-                      ? TextOverflow.visible
-                      : TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: textSubColor,
-                    height: 1.55,
-                    fontFamily: 'Tajawal',
-                  ),
-                ),
-                if (descriptionText.length > 220) ...[
-                  const SizedBox(height: 8),
-                  InkWell(
-                    onTap: () => setState(
-                      () => _isDescriptionExpanded = !_isDescriptionExpanded,
-                    ),
-                    borderRadius: BorderRadius.circular(6),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            _isDescriptionExpanded
-                                ? context.loc.playerShowLess
-                                : context.loc.playerReadMore,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.primary,
-                              fontFamily: 'Tajawal',
-                            ),
-                          ),
-                          Icon(
-                            _isDescriptionExpanded
-                                ? Icons.keyboard_arrow_up_rounded
-                                : Icons.keyboard_arrow_down_rounded,
-                            size: 18,
-                            color: AppColors.primary,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-        ],
-
-        // 4. What You Will Learn Card
-        if (course.learnings.isNotEmpty) ...[
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: cardBg,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: borderColor),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.check_circle_outline_rounded,
-                      color: Color(0xFF10B981),
-                      size: 18,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      context.loc.playerWhatYouWillLearn,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: textColor,
-                        fontFamily: 'Tajawal',
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                ...course.learnings.map((item) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(
-                          Icons.check_circle_rounded,
-                          color: Color(0xFF10B981),
-                          size: 16,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            item,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: textColor,
-                              height: 1.4,
-                              fontFamily: 'Tajawal',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-        ],
-
-        // 5. Course Details Highlights (4-Grid)
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: cardBg,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: borderColor),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                context.loc.playerCourseInfoTitle,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.bold,
-                  color: textColor,
-                  fontFamily: 'Tajawal',
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildInfoFeatureTile(
-                      icon: Icons.schedule_rounded,
-                      title: context.loc.playerTotalDurationTitle,
-                      value: course.getFormattedDuration(context),
-                      textColor: textColor,
-                      textSubColor: textSubColor,
-                      isDark: isDark,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _buildInfoFeatureTile(
-                      icon: Icons.play_lesson_rounded,
-                      title: context.loc.playerTotalLessonsTitle,
-                      value: context.loc.playerLessonsNumber(
-                        course.calculatedTotalLectures.toString(),
-                      ),
-                      textColor: textColor,
-                      textSubColor: textSubColor,
-                      isDark: isDark,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: _buildInfoFeatureTile(
-                      icon: Icons.bar_chart_rounded,
-                      title: context.loc.playerLevelTitle,
-                      value: course.level.isNotEmpty
-                          ? course.level
-                          : context.loc.playerAllLevels,
-                      textColor: textColor,
-                      textSubColor: textSubColor,
-                      isDark: isDark,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _buildInfoFeatureTile(
-                      icon: Icons.language_rounded,
-                      title: context.loc.playerLanguageTitle,
-                      value: course.language.isNotEmpty
-                          ? course.language
-                          : context.loc.playerLanguageArabic,
-                      textColor: textColor,
-                      textSubColor: textSubColor,
-                      isDark: isDark,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 14),
-
-        // 6. Requirements Card (if any)
-        if (course.requirements.isNotEmpty) ...[
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: cardBg,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: borderColor),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.rule_rounded,
-                      color: Color(0xFFF59E0B),
-                      size: 18,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      context.loc.playerPrerequisitesTitle,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: textColor,
-                        fontFamily: 'Tajawal',
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                ...course.requirements.map((req) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          margin: const EdgeInsets.only(top: 6),
-                          width: 5,
-                          height: 5,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFFF59E0B),
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            req,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: textSubColor,
-                              height: 1.4,
-                              fontFamily: 'Tajawal',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-        ],
-
-        // 7. Verified Certificate Progress Card
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: cardBg,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: provider.progressPercentage >= 100
-                  ? const Color(0xFF10B981)
-                  : borderColor,
-              width: provider.progressPercentage >= 100 ? 1.5 : 1.0,
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: provider.progressPercentage >= 100
-                          ? const Color(0xFFECFDF5)
-                          : const Color(0xFFEFF4FF),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.workspace_premium_rounded,
-                      color: provider.progressPercentage >= 100
-                          ? const Color(0xFF10B981)
-                          : AppColors.primary,
-                      size: 24,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          context.loc.playerCertificateCardTitle,
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.bold,
-                            fontFamily: 'Tajawal',
-                            color: textColor,
-                          ),
-                        ),
-                        Text(
-                          provider.progressPercentage >= 100
-                              ? context.loc.playerCourseCompletedSuccess
-                              : '${context.loc.playerProgressLabel}: ${provider.completedLecturesCount}/${provider.totalLecturesCount} ${context.loc.playerLessonsCount(provider.totalLecturesCount.toString())} (${provider.progressPercentage}%)',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: textSubColor,
-                            fontFamily: 'Tajawal',
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (provider.certificate != null ||
-                      provider.progressPercentage >= 100)
-                    AppButton(
-                      text: context.loc.playerViewCertificateBtn,
-                      width: null,
-                      backgroundColor: const Color(0xFF10B981),
-                      height: 32,
-                      fontSize: 11,
-                      borderRadius: 8,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      onPressed: () {
-                        if (provider.certificate != null) {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => CertificateViewScreen(
-                                initialCertificate: provider.certificate,
-                              ),
-                            ),
-                          );
-                        } else {
-                          Navigator.pushNamed(context, '/certificates');
-                        }
-                      },
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: (provider.progressPercentage / 100).clamp(0.0, 1.0),
-                  minHeight: 6,
-                  backgroundColor: isDark
-                      ? AppColors.darkBackground
-                      : const Color(0xFFE2E8F0),
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    provider.progressPercentage >= 100
-                        ? const Color(0xFF10B981)
-                        : AppColors.primary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 14),
-
-        // 8. Instructor Box
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: cardBg,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: borderColor),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  AppNetworkImage(
-                    url: course.instructorAvatarUrl,
-                    width: 48,
-                    height: 48,
-                    shape: BoxShape.circle,
-                    errorWidget: Container(
-                      width: 48,
-                      height: 48,
-                      decoration: const BoxDecoration(
-                        color: AppColors.primaryDark,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.person_rounded,
-                        color: Colors.white,
-                        size: 26,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          course.instructorName,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                            fontFamily: 'Tajawal',
-                            color: textColor,
-                          ),
-                        ),
-                        Text(
-                          course.instructorTitle ??
-                              context.loc.playerCertifiedInstructor,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: textSubColor,
-                            fontFamily: 'Tajawal',
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              if (course.instructorAbout != null &&
-                  course.instructorAbout!.trim().isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Text(
-                  course.instructorAbout!.trim(),
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: textSubColor,
-                    height: 1.45,
-                    fontFamily: 'Tajawal',
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildInfoFeatureTile({
-    required IconData icon,
-    required String title,
-    required String value,
-    required Color textColor,
-    required Color textSubColor,
-    required bool isDark,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: isDark ? AppColors.darkBackground : const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: AppColors.primary),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: textSubColor,
-                    fontFamily: 'Tajawal',
-                  ),
-                ),
-                Text(
-                  value,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.bold,
-                    color: textColor,
-                    fontFamily: 'Tajawal',
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+    return LessonPlayerOverviewTab(
+      provider: provider,
+      course: course,
+      cardBg: cardBg,
+      borderColor: borderColor,
+      textColor: textColor,
+      textSubColor: textSubColor,
+      isDark: isDark,
+      isAr: isAr,
+      onShowDownloadedLectureSheet: _showDownloadedLectureSheet,
     );
   }
 
@@ -3298,907 +2406,15 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen>
     bool isDark,
     bool isAr,
   ) {
-    final allRatings = provider.courseRatings;
-    final summary =
-        (provider.ratingSummary != null &&
-            (provider.ratingSummary!.fiveStarCount +
-                    provider.ratingSummary!.fourStarCount +
-                    provider.ratingSummary!.threeStarCount +
-                    provider.ratingSummary!.twoStarCount +
-                    provider.ratingSummary!.oneStarCount >
-                0))
-        ? provider.ratingSummary!
-        : CourseRatingSummaryModel.fromRatingsList(
-            allRatings,
-            fallbackAvg: course.averageRating > 0
-                ? course.averageRating
-                : provider.ratingSummary?.averageRating,
-            fallbackTotal: course.totalRatings > 0
-                ? course.totalRatings
-                : provider.ratingSummary?.totalRatings,
-          );
-    final myRating = provider.myRating;
-    final progress = provider.progressPercentage;
-    final canRate = provider.canRate || progress >= 80;
-
-    return ListView(
-      physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.all(16),
-      children: [
-        // 1. Rating Summary Header Card (Udemy & EduLab MVC style)
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: cardBg,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: borderColor),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                context.loc.playerCourseFeedbackTitle,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                  fontFamily: 'Tajawal',
-                  color: textColor,
-                ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  // Big rating circle / score
-                  Container(
-                    width: 82,
-                    height: 82,
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFFF59E0B), Color(0xFFD97706)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      borderRadius: BorderRadius.circular(16),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(
-                            0xFFF59E0B,
-                          ).withValues(alpha: 0.35),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          summary.averageRating.toStringAsFixed(1),
-                          style: const TextStyle(
-                            fontSize: 26,
-                            fontWeight: FontWeight.w900,
-                            color: Colors.white,
-                            fontFamily: 'Inter',
-                          ),
-                        ),
-                        Text(
-                          context.loc.playerOutOf5,
-                          style: const TextStyle(
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white70,
-                            fontFamily: 'Tajawal',
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  // Rating Breakdown Bars (5★ to 1★)
-                  Expanded(
-                    child: Column(
-                      children: [
-                        _buildRatingBarRow(
-                          5,
-                          summary.fiveStarRatio,
-                          summary.fiveStarCount,
-                          textColor,
-                          textSubColor,
-                          isDark,
-                        ),
-                        const SizedBox(height: 4),
-                        _buildRatingBarRow(
-                          4,
-                          summary.fourStarRatio,
-                          summary.fourStarCount,
-                          textColor,
-                          textSubColor,
-                          isDark,
-                        ),
-                        const SizedBox(height: 4),
-                        _buildRatingBarRow(
-                          3,
-                          summary.threeStarRatio,
-                          summary.threeStarCount,
-                          textColor,
-                          textSubColor,
-                          isDark,
-                        ),
-                        const SizedBox(height: 4),
-                        _buildRatingBarRow(
-                          2,
-                          summary.twoStarRatio,
-                          summary.twoStarCount,
-                          textColor,
-                          textSubColor,
-                          isDark,
-                        ),
-                        const SizedBox(height: 4),
-                        _buildRatingBarRow(
-                          1,
-                          summary.oneStarRatio,
-                          summary.oneStarCount,
-                          textColor,
-                          textSubColor,
-                          isDark,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Center(
-                child: Text(
-                  context.loc.playerRatingsFromEnrolledCount(
-                    summary.totalRatings.toString(),
-                  ),
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: textSubColor,
-                    fontFamily: 'Tajawal',
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 16),
-
-        // 2. Student Rating Box (Incentive / Existing Rating / New Rating Form)
-        // Case A: User has not reached 80% and hasn't rated yet
-        if (!canRate && myRating == null) ...[
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: const Color(0xFFEFF6FF),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFBFDBFE)),
-            ),
-            child: Column(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFDBEAFE),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.emoji_events_rounded,
-                    color: Color(0xFF2563EB),
-                    size: 24,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  context.loc.playerKeepLearningToRate,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF1E3A8A),
-                    fontFamily: 'Tajawal',
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  context.loc.playerRateAfter80Hint,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    color: Color(0xFF3B82F6),
-                    fontFamily: 'Tajawal',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      context.loc.playerCurrentProgressLabel,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF1E40AF),
-                        fontFamily: 'Tajawal',
-                      ),
-                    ),
-                    Text(
-                      '$progress%',
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF1E40AF),
-                        fontFamily: 'Inter',
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: LinearProgressIndicator(
-                    value: (progress / 100.0).clamp(0.0, 1.0),
-                    minHeight: 6,
-                    backgroundColor: const Color(0xFFBFDBFE),
-                    valueColor: const AlwaysStoppedAnimation<Color>(
-                      Color(0xFF2563EB),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-        ],
-
-        // Case B: User already rated and not currently in edit mode
-        if (myRating != null && !_isEditingExistingRating) ...[
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1E293B) : const Color(0xFFF0FDF4),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFF86EFAC)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.stars_rounded,
-                      color: Color(0xFF16A34A),
-                      size: 22,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      context.loc.playerYourCurrentRating,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF16A34A),
-                        fontFamily: 'Tajawal',
-                      ),
-                    ),
-                    const Spacer(),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF16A34A).withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.star_rounded,
-                            color: Color(0xFFF59E0B),
-                            size: 14,
-                          ),
-                          const SizedBox(width: 3),
-                          Text(
-                            '${myRating.rating.toStringAsFixed(0)} / 5',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF16A34A),
-                              fontFamily: 'Inter',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: List.generate(5, (index) {
-                    return Icon(
-                      index < myRating.rating
-                          ? Icons.star_rounded
-                          : Icons.star_border_rounded,
-                      color: const Color(0xFFF59E0B),
-                      size: 20,
-                    );
-                  }),
-                ),
-                if (myRating.comment != null &&
-                    myRating.comment!.trim().isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: isDark ? AppColors.darkBackground : Colors.white,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: borderColor),
-                    ),
-                    child: Text(
-                      myRating.comment!,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: textColor,
-                        fontFamily: 'Tajawal',
-                        height: 1.4,
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () {
-                          setState(() {
-                            _userRatingValue = myRating.rating.round().clamp(
-                              1,
-                              5,
-                            );
-                            _ratingReviewController.text =
-                                myRating.comment ?? '';
-                            _isEditingExistingRating = true;
-                          });
-                        },
-                        icon: const Icon(Icons.edit_outlined, size: 16),
-                        label: Text(
-                          context.loc.playerEditRating,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            fontFamily: 'Tajawal',
-                          ),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.primary,
-                          side: const BorderSide(color: AppColors.primary),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton(
-                      tooltip: context.loc.playerDeleteRatingTooltip,
-                      icon: const Icon(
-                        Icons.delete_outline_rounded,
-                        color: Color(0xFFEF4444),
-                        size: 20,
-                      ),
-                      onPressed: () => _confirmDeleteRating(provider, isAr),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-        ],
-
-        // Case C: Eligible to rate OR currently editing
-        if ((canRate && myRating == null) || _isEditingExistingRating) ...[
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: cardBg,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: AppColors.primary.withValues(alpha: 0.3),
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.primary.withValues(alpha: 0.05),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      _isEditingExistingRating
-                          ? Icons.edit_note_rounded
-                          : Icons.rate_review_rounded,
-                      color: AppColors.primary,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      _isEditingExistingRating
-                          ? context.loc.playerUpdateRatingTitle
-                          : context.loc.playerRateCourseTitle,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: textColor,
-                        fontFamily: 'Tajawal',
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Center(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: List.generate(5, (index) {
-                      final starValue = index + 1;
-                      final isSelected = starValue <= _userRatingValue;
-                      return GestureDetector(
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          setState(() => _userRatingValue = starValue);
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: Icon(
-                            isSelected
-                                ? Icons.star_rounded
-                                : Icons.star_border_rounded,
-                            size: 34,
-                            color: const Color(0xFFF59E0B),
-                          ),
-                        ),
-                      );
-                    }),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Center(
-                  child: Text(
-                    _getRatingLabelText(_userRatingValue, isAr),
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFFF59E0B),
-                      fontFamily: 'Tajawal',
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? AppColors.darkBackground
-                        : const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: borderColor),
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 4,
-                  ),
-                  child: TextField(
-                    controller: _ratingReviewController,
-                    maxLines: 3,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: textColor,
-                      fontFamily: 'Tajawal',
-                    ),
-                    decoration: InputDecoration(
-                      hintText: context.loc.playerWriteReviewHint,
-                      hintStyle: TextStyle(
-                        fontSize: 11.5,
-                        color: textSubColor,
-                        fontFamily: 'Tajawal',
-                      ),
-                      border: InputBorder.none,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: AppButton(
-                        text: _isEditingExistingRating
-                            ? context.loc.playerSaveChangesBtn
-                            : context.loc.playerSubmitReviewBtn,
-                        isLoading: provider.isSubmittingRating,
-                        height: 40,
-                        fontSize: 12.5,
-                        borderRadius: 10,
-                        onPressed: () async {
-                          final success = await provider.submitRating(
-                            _userRatingValue,
-                            _ratingReviewController.text.trim(),
-                          );
-                          if (!mounted) return;
-                          if (success) {
-                            setState(() => _isEditingExistingRating = false);
-                            AppSnackbar.showSuccess(
-                              context,
-                              context.loc.playerRatingSubmitSuccess,
-                            );
-                          } else {
-                            AppSnackbar.showError(
-                              context,
-                              context.loc.playerRatingSubmitFailed,
-                            );
-                          }
-                        },
-                      ),
-                    ),
-                    if (_isEditingExistingRating) ...[
-                      const SizedBox(width: 8),
-                      TextButton(
-                        onPressed: () =>
-                            setState(() => _isEditingExistingRating = false),
-                        child: Text(
-                          context.loc.playerCancelReply,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: textSubColor,
-                            fontFamily: 'Tajawal',
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-        ],
-
-        // 3. Student Reviews List Section
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              context.loc.playerLearnerReviewsTitle,
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.bold,
-                fontFamily: 'Tajawal',
-                color: textColor,
-              ),
-            ),
-            if (allRatings.isNotEmpty)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: isDark
-                      ? AppColors.darkBackground
-                      : const Color(0xFFF1F5F9),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  context.loc.playerReviewsCount(allRatings.length.toString()),
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: textSubColor,
-                    fontFamily: 'Tajawal',
-                  ),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 10),
-
-        if (provider.isLoadingRatings && allRatings.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 30),
-            child: Center(
-              child: CircularProgressIndicator(color: AppColors.primary),
-            ),
-          )
-        else if (allRatings.isEmpty)
-          Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: cardBg,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: borderColor),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.star_outline_rounded,
-                  size: 40,
-                  color: textSubColor.withValues(alpha: 0.4),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  context.loc.playerNoWrittenReviewsTitle,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: textColor,
-                    fontFamily: 'Tajawal',
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  context.loc.playerNoWrittenReviewsSubtitle,
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: textSubColor,
-                    fontFamily: 'Tajawal',
-                  ),
-                ),
-              ],
-            ),
-          )
-        else
-          Column(
-            children: allRatings.map((rating) {
-              return Container(
-                margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: cardBg,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: borderColor),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(
-                        alpha: isDark ? 0.15 : 0.02,
-                      ),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        AppNetworkImage(
-                          url: rating.avatarUrl,
-                          width: 32,
-                          height: 32,
-                          shape: BoxShape.circle,
-                          errorWidget: Container(
-                            width: 32,
-                            height: 32,
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? AppColors.darkSurfaceMuted
-                                  : AppColors.primary.withValues(alpha: 0.12),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Center(
-                              child: Text(
-                                rating.userName.isNotEmpty
-                                    ? rating.userName[0].toUpperCase()
-                                    : 'U',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.primary,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                rating.userName,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.bold,
-                                  fontFamily: 'Tajawal',
-                                  color: textColor,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: 2),
-                              Row(
-                                children: [
-                                  Row(
-                                    children: List.generate(5, (sIdx) {
-                                      return Icon(
-                                        sIdx < rating.rating
-                                            ? Icons.star_rounded
-                                            : Icons.star_border_rounded,
-                                        size: 13,
-                                        color: const Color(0xFFF59E0B),
-                                      );
-                                    }),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    rating.formattedDate,
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      color: textSubColor,
-                                      fontFamily: 'Inter',
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (rating.comment != null &&
-                        rating.comment!.trim().isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Text(
-                        rating.comment!,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: textColor,
-                          fontFamily: 'Tajawal',
-                          height: 1.4,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              );
-            }).toList(),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildRatingBarRow(
-    int stars,
-    double ratio,
-    int count,
-    Color textColor,
-    Color textSubColor,
-    bool isDark,
-  ) {
-    final percentage = (ratio * 100).round();
-    return Row(
-      children: [
-        SizedBox(
-          width: 12,
-          child: Text(
-            '$stars',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.bold,
-              color: textColor,
-              fontFamily: 'Inter',
-            ),
-          ),
-        ),
-        const SizedBox(width: 2),
-        const Icon(Icons.star_rounded, size: 13, color: Color(0xFFF59E0B)),
-        const SizedBox(width: 6),
-        Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: ratio.clamp(0.0, 1.0),
-              minHeight: 6,
-              backgroundColor: isDark
-                  ? const Color(0xFF334155)
-                  : const Color(0xFFE2E8F0),
-              valueColor: const AlwaysStoppedAnimation<Color>(
-                Color(0xFFF59E0B),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        SizedBox(
-          width: 34,
-          child: Text(
-            '$percentage%',
-            textAlign: TextAlign.end,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.bold,
-              color: percentage > 0 ? textColor : textSubColor,
-              fontFamily: 'Inter',
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  String _getRatingLabelText(int stars, bool isAr) {
-    switch (stars) {
-      case 5:
-        return context.loc.playerRatingLabel5;
-      case 4:
-        return context.loc.playerRatingLabel4;
-      case 3:
-        return context.loc.playerRatingLabel3;
-      case 2:
-        return context.loc.playerRatingLabel2;
-      case 1:
-      default:
-        return context.loc.playerRatingLabel1;
-    }
-  }
-
-  void _confirmDeleteRating(CourseLearningProvider provider, bool isAr) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          context.loc.playerDeleteRatingDialogTitle,
-          style: const TextStyle(
-            fontFamily: 'Tajawal',
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        content: Text(
-          context.loc.playerDeleteRatingDialogMessage,
-          style: const TextStyle(fontFamily: 'Tajawal'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(
-              context.loc.playerCancelReply,
-              style: const TextStyle(fontFamily: 'Tajawal'),
-            ),
-          ),
-          AppButton(
-            text: context.loc.playerDeleteConfirmBtn,
-            width: null,
-            backgroundColor: const Color(0xFFEF4444),
-            height: 36,
-            fontSize: 12,
-            borderRadius: 8,
-            onPressed: () async {
-              Navigator.pop(ctx);
-              final success = await provider.deleteRating();
-              if (mounted && success) {
-                AppSnackbar.showSuccess(
-                  context,
-                  context.loc.playerRatingDeleteSuccess,
-                );
-              }
-            },
-          ),
-        ],
-      ),
+    return LessonPlayerRatingsTab(
+      provider: provider,
+      course: course,
+      cardBg: cardBg,
+      borderColor: borderColor,
+      textColor: textColor,
+      textSubColor: textSubColor,
+      isDark: isDark,
+      isAr: isAr,
     );
   }
 
@@ -4214,121 +2430,20 @@ class _LessonPlayerScreenState extends State<LessonPlayerScreen>
     bool isDark,
     bool isAr,
   ) {
-    final hasPrev = provider.hasPreviousLesson;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: BoxDecoration(
-        color: cardBg,
-        border: Border(top: BorderSide(color: borderColor, width: 1)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.04),
-            blurRadius: 10,
-            offset: const Offset(0, -3),
-          ),
-        ],
-      ),
-      child: SafeArea(
-        top: false,
-        child: Row(
-          children: [
-            // 1. Previous Lesson Button
-            Expanded(
-              child: Opacity(
-                opacity: hasPrev ? 1.0 : 0.45,
-                child: SizedBox(
-                  height: 44,
-                  child: OutlinedButton(
-                    onPressed: hasPrev
-                        ? () => _playPreviousLesson(provider)
-                        : null,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: textColor,
-                      backgroundColor: isDark
-                          ? AppColors.darkBackground
-                          : const Color(0xFFF8FAFC),
-                      side: BorderSide(color: borderColor),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      elevation: 0,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          isAr
-                              ? Icons.arrow_forward_ios_rounded
-                              : Icons.arrow_back_ios_new_rounded,
-                          size: 14,
-                          color: hasPrev ? textColor : textSubColor,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          context.loc.playerPreviousLesson,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.bold,
-                            fontFamily: 'Tajawal',
-                            color: hasPrev ? textColor : textSubColor,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-
-            // 2. Next Lesson Button
-            Expanded(
-              child: AppButton(
-                text: context.loc.playerNextLesson,
-                height: 44,
-                fontSize: 12.5,
-                borderRadius: 12,
-                icon: isAr
-                    ? Icons.arrow_back_ios_new_rounded
-                    : Icons.arrow_forward_ios_rounded,
-                onPressed: () => _playNextLesson(provider),
-              ),
-            ),
-          ],
-        ),
-      ),
+    return LessonPlayerBottomNav(
+      hasPrev: provider.hasPreviousLesson,
+      onPrevious: provider.hasPreviousLesson ? () => _playPreviousLesson(provider) : null,
+      onNext: () => _playNextLesson(provider),
+      cardBg: cardBg,
+      borderColor: borderColor,
+      textColor: textColor,
+      textSubColor: textSubColor,
+      isDark: isDark,
+      isAr: isAr,
     );
   }
 
   Widget _buildSkeletonLoading(Color cardBg, Color borderColor, bool isDark) {
-    return AppSkeleton(
-      child: Column(
-        children: [
-          const SkeletonBox(
-            width: double.infinity,
-            height: 210,
-            borderRadius: 0,
-          ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: List.generate(
-                4,
-                (index) => const Padding(
-                  padding: EdgeInsets.only(bottom: 12),
-                  child: SkeletonBox(
-                    width: double.infinity,
-                    height: 60,
-                    borderRadius: 10,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+    return const LessonPlayerSkeleton();
   }
 }

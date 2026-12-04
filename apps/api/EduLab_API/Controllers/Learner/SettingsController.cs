@@ -43,7 +43,7 @@ namespace EduLab_API.Controllers.Learner
         /// Gets the user ID from the current claims principal
         /// </summary>
         /// <returns>User ID as string</returns>
-        private string GetUserId()
+        private string? GetUserId()
         {
             return User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         }
@@ -66,7 +66,7 @@ namespace EduLab_API.Controllers.Learner
 
             try
             {
-                var userId = GetUserId();
+                if (GetUserId() is not { Length: > 0 } userId) return Unauthorized();
                 _logger.LogDebug("Starting {OperationName} for user ID: {UserId}", operationName, userId);
 
                 var generalSettings = await _userSettingsService.GetGeneralSettingsAsync(userId, cancellationToken);
@@ -117,7 +117,7 @@ namespace EduLab_API.Controllers.Learner
 
             try
             {
-                var userId = GetUserId();
+                if (GetUserId() is not { Length: > 0 } userId) return Unauthorized();
                 _logger.LogDebug("Starting {OperationName} for user ID: {UserId}", operationName, userId);
 
                 var result = await _userSettingsService.UpdateGeneralSettingsAsync(userId, generalSettings, cancellationToken);
@@ -170,7 +170,7 @@ namespace EduLab_API.Controllers.Learner
 
             try
             {
-                var userId = GetUserId();
+                if (GetUserId() is not { Length: > 0 } userId) return Unauthorized();
                 _logger.LogDebug("Starting {OperationName} for user ID: {UserId}", operationName, userId);
 
                 var result = await _userSettingsService.ChangePasswordAsync(userId, changePassword, cancellationToken);
@@ -223,7 +223,7 @@ namespace EduLab_API.Controllers.Learner
 
             try
             {
-                var userId = GetUserId();
+                if (GetUserId() is not { Length: > 0 } userId) return Unauthorized();
                 _logger.LogDebug("Starting {OperationName} for user ID: {UserId}", operationName, userId);
 
                 var result = await _userSettingsService.EnableTwoFactorAsync(userId, twoFactor, cancellationToken);
@@ -265,7 +265,7 @@ namespace EduLab_API.Controllers.Learner
 
             try
             {
-                var userId = GetUserId();
+                if (GetUserId() is not { Length: > 0 } userId) return Unauthorized();
                 _logger.LogDebug("Starting {OperationName} for user ID: {UserId}", operationName, userId);
 
                 var result = await _userSettingsService.DisableTwoFactorAsync(userId, cancellationToken);
@@ -310,7 +310,7 @@ namespace EduLab_API.Controllers.Learner
 
             try
             {
-                var userId = GetUserId();
+                if (GetUserId() is not { Length: > 0 } userId) return Unauthorized();
                 _logger.LogDebug("Starting {OperationName} for user ID: {UserId}", operationName, userId);
 
                 var result = await _userSettingsService.VerifyTwoFactorCodeAsync(userId, code, cancellationToken);
@@ -352,7 +352,7 @@ namespace EduLab_API.Controllers.Learner
 
             try
             {
-                var userId = GetUserId();
+                if (GetUserId() is not { Length: > 0 } userId) return Unauthorized();
                 _logger.LogDebug("Starting {OperationName} for user ID: {UserId}", operationName, userId);
 
                 var setupInfo = await _userSettingsService.GetTwoFactorSetupAsync(userId, cancellationToken);
@@ -392,7 +392,7 @@ namespace EduLab_API.Controllers.Learner
 
             try
             {
-                var userId = GetUserId();
+                if (GetUserId() is not { Length: > 0 } userId) return Unauthorized();
                 _logger.LogDebug("Starting {OperationName} for user ID: {UserId}", operationName, userId);
 
                 var isEnabled = await _userSettingsService.IsTwoFactorEnabledAsync(userId, cancellationToken);
@@ -430,7 +430,7 @@ namespace EduLab_API.Controllers.Learner
 
             try
             {
-                var userId = GetUserId();
+                if (GetUserId() is not { Length: > 0 } userId) return Unauthorized();
                 _logger.LogDebug("Starting {OperationName} for user ID: {UserId}", operationName, userId);
 
                 var sessions = await _userSettingsService.GetActiveSessionsAsync(userId, cancellationToken);
@@ -471,7 +471,7 @@ namespace EduLab_API.Controllers.Learner
 
             try
             {
-                var userId = GetUserId();
+                if (GetUserId() is not { Length: > 0 } userId) return Unauthorized();
                 _logger.LogDebug("Starting {OperationName} for user ID: {UserId}, session ID: {SessionId}",
                     operationName, userId, sessionId);
 
@@ -517,7 +517,7 @@ namespace EduLab_API.Controllers.Learner
 
             try
             {
-                var userId = GetUserId();
+                if (GetUserId() is not { Length: > 0 } userId) return Unauthorized();
                 _logger.LogDebug("Starting {OperationName} for user ID: {UserId}", operationName, userId);
 
                 var result = await _userSettingsService.RevokeAllSessionsAsync(userId, cancellationToken);

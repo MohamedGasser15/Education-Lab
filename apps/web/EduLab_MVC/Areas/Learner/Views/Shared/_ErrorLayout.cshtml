@@ -8,8 +8,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        html.theme-initializing *, html.theme-initializing *::before, html.theme-initializing *::after { transition: none !important; }
+        html:not(.dark) { background-color: #f8fafc; color-scheme: light; }
+        html.dark { background-color: #0f172a; color-scheme: dark; }
+    </style>
+    <script src="~/js/theme-init.js" asp-append-version="true"></script>
     <title>@ViewData["Title"]</title>
-    <link rel="stylesheet" href="~/css/Error.css">
+    <link rel="stylesheet" href="~/css/Error.css" asp-append-version="true">
 </head>
 <body>
     <div class="bg-elements">

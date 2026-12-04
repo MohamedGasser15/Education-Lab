@@ -4,7 +4,9 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mobile/core/constants/api_constants.dart';
 import 'package:mobile/core/models/download_item_model.dart';
+import 'package:mobile/core/services/auth_storage_service.dart';
 
 class DownloadService {
   static final DownloadService _instance = DownloadService._internal();
@@ -209,10 +211,26 @@ class DownloadService {
     double lastNotifiedProgress = 0.0;
 
     try {
+      final downloadHeaders = <String, dynamic>{};
+      final sourceUri = Uri.tryParse(sourceUrl);
+      final apiUri = Uri.tryParse(ApiConstants.baseUrl);
+      if (sourceUri != null &&
+          apiUri != null &&
+          sourceUri.host.isNotEmpty &&
+          sourceUri.host.toLowerCase() == apiUri.host.toLowerCase()) {
+        final token = await AuthStorageService.getAccessToken();
+        if (token != null && token.isNotEmpty) {
+          downloadHeaders['Authorization'] = 'Bearer $token';
+        }
+      }
+
       await _dio.download(
         sourceUrl,
         targetPath,
         cancelToken: cancelToken,
+        options: downloadHeaders.isNotEmpty
+            ? Options(headers: downloadHeaders)
+            : null,
         onReceiveProgress: (received, total) {
           if (total <= 0) return;
           final currentProgress = (received / total).clamp(0.0, 1.0);

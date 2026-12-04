@@ -1,6 +1,6 @@
 using System.Linq.Expressions;
 using AutoMapper;
-using EduLab_Application.DTOs.Enrollment;
+using EduLab_Contracts.DTOs.Enrollment;
 using EduLab_Application.DTOs.Notification;
 using EduLab_Application.DTOs.Rating;
 using EduLab_Application.ServiceInterfaces;
@@ -212,21 +212,15 @@ public class RatingServiceTests
             TestData.Rating(2, 10, "u2", 4, DateTime.UtcNow.AddHours(-2)),
             TestData.Rating(3, 10, "u3", 3, DateTime.UtcNow.AddHours(-3))
         };
-        _ratingRepo.Setup(x => x.GetCourseRatingsAsync(
-                It.IsAny<int>(),
-                It.IsAny<Expression<Func<Rating, bool>>>(),
-                It.IsAny<string>(),
-                It.IsAny<bool>(),
-                It.IsAny<Func<IQueryable<Rating>, IOrderedQueryable<Rating>>>(),
-                It.IsAny<int?>(),
-                It.IsAny<CancellationToken>()))
-            .ReturnsAsync(ratings);
+        _ratingRepo.Setup(x => x.GetCourseRatingsPageAsync(10, 1, 1, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Rating> { ratings[1] });
 
         var page2 = await _service.GetCourseRatingsAsync(10, page: 2, pageSize: 1);
 
         var item = Assert.Single(page2);
         Assert.Equal(2, item.Id);
         Assert.Equal(4, item.Value);
+        _ratingRepo.Verify(x => x.GetCourseRatingsPageAsync(10, 1, 1, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

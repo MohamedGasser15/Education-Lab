@@ -1,5 +1,5 @@
 using EduLab_Application.ServiceInterfaces;
-using EduLab_Application.DTOs.Category;
+using EduLab_Contracts.DTOs.Category;
 using EduLab_Application.Common;
 using EduLab_Domain.Entities;
 using Microsoft.AspNetCore.Authorization;
@@ -24,7 +24,6 @@ namespace EduLab_API.Controllers.Admin
     public class CategoryController : ControllerBase
     {
         private readonly ICategoryService _categoryService;
-        private readonly ICourseService _courseService;
         private readonly ICurrentUserService _currentUserService;
         private readonly IHistoryService _historyService;
         private readonly ILogger<CategoryController> _logger;
@@ -55,6 +54,7 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="404">If no categories are found</response>
         /// <response code="500">If an error occurs while retrieving categories</response>
         [HttpGet]
+        [AllowAnonymous]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(IEnumerable<CategoryDTO>))]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
@@ -82,7 +82,7 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error occurred while retrieving categories");
-                return StatusCode(500, new { message = "An error occurred while retrieving categories", error = ex.Message });
+                return StatusCode(500, new { message = "An error occurred while retrieving categories", error = "Unexpected server error" });
             }
         }
         /// <summary>
@@ -96,6 +96,7 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="404">If the category is not found</response>
         /// <response code="500">If an error occurs while retrieving the category</response>
         [HttpGet("{id}")]
+        [AllowAnonymous]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(CategoryDTO))]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -134,7 +135,7 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error occurred while retrieving category with ID: {CategoryId}", id);
-                return StatusCode(500, new { message = "An error occurred while retrieving the category", error = ex.Message });
+                return StatusCode(500, new { message = "An error occurred while retrieving the category", error = "Unexpected server error" });
             }
         }
 
@@ -146,6 +147,7 @@ namespace EduLab_API.Controllers.Admin
         /// <returns>List of top categories</returns>
         /// <response code="200">Returns the top categories</response>
         [HttpGet("top")]
+        [AllowAnonymous]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(IEnumerable<CategoryDTO>))]
         public async Task<IActionResult> GetTopCategories([FromQuery] int count = 6, CancellationToken cancellationToken = default)
         {
@@ -161,7 +163,7 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error occurred while retrieving top categories");
-                return StatusCode(500, new { message = "An error occurred while retrieving top categories", error = ex.Message });
+                return StatusCode(500, new { message = "An error occurred while retrieving top categories", error = "Unexpected server error" });
             }
         }
 
@@ -181,7 +183,7 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="403">If the user is not authorized</response>
         /// <response code="500">If an error occurs while creating the category</response>
         [HttpPost]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "CreateCategory")]
         [ProducesResponseType(StatusCodes.Status201Created, Type = typeof(CategoryDTO))]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -221,7 +223,7 @@ namespace EduLab_API.Controllers.Admin
                 return StatusCode(500, new
                 {
                     message = "An error occurred while creating the category",
-                    error = ex.Message
+                    error = "Unexpected server error"
                 });
             }
         }
@@ -243,7 +245,7 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="404">If the category is not found</response>
         /// <response code="500">If an error occurs while updating the category</response>
         [HttpPut]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "EditCategory")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(CategoryDTO))]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -286,7 +288,7 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error occurred while updating category with ID: {CategoryId}", category?.Category_Id);
-                return StatusCode(500, new { message = "An error occurred while updating the category", error = ex.Message });
+                return StatusCode(500, new { message = "An error occurred while updating the category", error = "Unexpected server error" });
             }
         }
 
@@ -307,7 +309,7 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="404">If the category is not found</response>
         /// <response code="500">If an error occurs while deleting the category</response>
         [HttpDelete("{id}")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "DeleteCategory")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -362,7 +364,7 @@ namespace EduLab_API.Controllers.Admin
                 return StatusCode(500, new
                 {
                     message = "An error occurred while deleting the category",
-                    error = ex.Message
+                    error = "Unexpected server error"
                 });
             }
         }
@@ -379,7 +381,7 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="403">If the user is not authorized</response>
         /// <response code="500">If an error occurs during the bulk delete</response>
         [HttpDelete("bulk")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "DeleteCategory")]
         public async Task<IActionResult> BulkDeleteCategories([FromQuery] string ids, CancellationToken cancellationToken = default)
         {
             try
@@ -444,7 +446,7 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error occurred during bulk delete");
-                return StatusCode(500, new { message = "An error occurred during bulk delete", error = ex.Message });
+                return StatusCode(500, new { message = "An error occurred during bulk delete", error = "Unexpected server error" });
             }
         }
         #endregion

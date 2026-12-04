@@ -1219,7 +1219,7 @@ input:checked + .slider::before {
                         </div>
                         @Localizer["LanguageAppearance"]
                     </h2>
-                    <div class="grid md:grid-cols-3 gap-6 mb-8">
+                    <div class="grid md:grid-cols-2 gap-6 mb-8">
                         <div>
                             <label class="block font-semibold mb-2 text-gray-700 dark:text-gray-300"><i class="fas fa-globe me-2 text-pink-500"></i>@Localizer["InterfaceLang"]</label>
                             <select id="langSelect" class="input-modern cursor-pointer" onchange="changeLanguage(this.value)">
@@ -1251,25 +1251,17 @@ input:checked + .slider::before {
                                 }
                             </select>
                         </div>
-                        <div>
-                            <label class="block font-semibold mb-2 text-gray-700 dark:text-gray-300"><i class="fas fa-clock me-2 text-pink-500"></i>@Localizer["Timezone"]</label>
-                            <select class="input-modern cursor-pointer" dir="ltr">
-                                <option selected>(UTC+02:00) @Localizer["CairoTZ"]</option>
-                                <option>(UTC+03:00) @Localizer["RiyadhTZ"]</option>
-                                <option>(UTC+00:00) @Localizer["LondonTZ"]</option>
-                            </select>
-                        </div>
                     </div>
                     <div>
                         <label class="block font-semibold mb-4 text-gray-700 dark:text-gray-300"><i class="fas fa-palette me-2 text-pink-500"></i>الوضع (@Localizer["LightMode"]/@Localizer["DarkMode"])</label>
                         <div class="flex gap-3">
-                            <button class="theme-opt px-5 py-2.5 rounded-xl border-2 border-transparent bg-white dark:bg-gray-800 text-gray-800 dark:text-white hover:border-blue-400 transition shadow-sm" onclick="setTheme('light')">
+                            <button type="button" data-theme-opt="light" class="theme-opt px-5 py-2.5 rounded-xl border-2 border-transparent bg-white dark:bg-gray-800 text-gray-800 dark:text-white hover:border-blue-400 transition shadow-sm" onclick="setTheme('light')">
                                 <i class="fas fa-sun me-1"></i> @Localizer["LightMode"]
                             </button>
-                            <button class="theme-opt px-5 py-2.5 rounded-xl border-2 border-transparent bg-gray-900 text-white hover:border-blue-400 transition shadow-sm" onclick="setTheme('dark')">
+                            <button type="button" data-theme-opt="dark" class="theme-opt px-5 py-2.5 rounded-xl border-2 border-transparent bg-gray-900 text-white hover:border-blue-400 transition shadow-sm" onclick="setTheme('dark')">
                                 <i class="fas fa-moon me-1"></i> @Localizer["DarkMode"]
                             </button>
-                            <button class="theme-opt px-5 py-2.5 rounded-xl border-2 border-transparent bg-gradient-to-r from-gray-100 to-gray-800 text-gray-800 dark:text-white hover:border-blue-400 transition shadow-sm" onclick="setTheme('system')">
+                            <button type="button" data-theme-opt="system" class="theme-opt px-5 py-2.5 rounded-xl border-2 border-transparent bg-gradient-to-r from-gray-100 to-gray-800 text-gray-800 dark:text-white hover:border-blue-400 transition shadow-sm" onclick="setTheme('system')">
                                 <i class="fas fa-sync-alt me-1"></i> @Localizer["AutoMode"]
                             </button>
                         </div>
@@ -1392,12 +1384,12 @@ $(document).ready(function() {
     @if (TempData["ErrorMessage"] != null)
     {
         <text>
-        setTimeout(() => showToast('@Html.Raw(TempData["ErrorMessage"])', 'error'), 100);
+        setTimeout(() => showToast(@Html.Raw(Json.Serialize(TempData["ErrorMessage"])), 'error'), 100);
         </text>
     }
 
     // Tab Switching (My Learning Style)
-    const defaultTab = '@Html.Raw(ViewBag.ActiveTab ?? "profile")';
+    const defaultTab = @Html.Raw(Json.Serialize(ViewBag.ActiveTab ?? "profile"));
     const urlParams = new URLSearchParams(window.location.search);
     const initialTab = urlParams.get('tab') || defaultTab;
 
@@ -1797,30 +1789,44 @@ $('#passwordForm').validate({
     }
 });
 
-    // Theme Switcher
-    window.setTheme = function(mode) {
-        if(mode === 'dark') {
-            document.documentElement.classList.add('dark');
-            localStorage.setItem('theme', 'dark');
-        } else if(mode === 'light') {
-            document.documentElement.classList.remove('dark');
-            localStorage.setItem('theme', 'light');
+    // Theme Switcher (only notifies on explicit user interaction)
+    function updateThemeOptionUI(pref) {
+        document.querySelectorAll('.theme-opt').forEach(function(btn) {
+            const isActive = btn.getAttribute('data-theme-opt') === pref;
+            btn.classList.toggle('border-blue-500', isActive);
+            btn.classList.toggle('ring-2', isActive);
+            btn.classList.toggle('ring-blue-500/30', isActive);
+            btn.classList.toggle('border-transparent', !isActive);
+        });
+    }
+
+    window.setTheme = function(mode, options) {
+        const silent = options && options.silent === true;
+        if (window.EduLabTheme) {
+            window.EduLabTheme.setTheme(mode);
+            updateThemeOptionUI(window.EduLabTheme.getPreference());
         } else {
-            localStorage.removeItem('theme');
-            if(window.matchMedia('(prefers-color-scheme: dark)').matches) {
+            if (mode === 'dark') {
                 document.documentElement.classList.add('dark');
-            } else {
+                localStorage.setItem('theme', 'dark');
+            } else if (mode === 'light') {
                 document.documentElement.classList.remove('dark');
+                localStorage.setItem('theme', 'light');
+            } else {
+                localStorage.removeItem('theme');
+                document.documentElement.classList.toggle('dark', window.matchMedia('(prefers-color-scheme: dark)').matches);
             }
+            updateThemeOptionUI(mode);
         }
-        showToast(`@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(Localizer["ThemeAppliedPrefix"].Value)) ${mode === 'light' ? '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(Localizer["LightMode"].Value))' : mode === 'dark' ? '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(Localizer["DarkMode"].Value))' : '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(Localizer["AutoMode"].Value))'}`, 'success');
+        if (!silent) {
+            showToast(`@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(Localizer["ThemeAppliedPrefix"].Value)) ${mode === 'light' ? '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(Localizer["LightMode"].Value))' : mode === 'dark' ? '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(Localizer["DarkMode"].Value))' : '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(Localizer["AutoMode"].Value))'}`, 'success');
+        }
     };
 
-    // Load saved theme
-    (function initTheme() {
-        const saved = localStorage.getItem('theme');
-        if(saved === 'dark') setTheme('dark');
-        else if(saved === 'light') setTheme('light');
+    // Hydrate active button state silently on page initialization (no toast, no theme reset)
+    (function initThemeUI() {
+        const pref = window.EduLabTheme ? window.EduLabTheme.getPreference() : (localStorage.getItem('theme') || 'system');
+        updateThemeOptionUI(pref);
     })();
 
     // Toast Notification System

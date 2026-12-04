@@ -4,7 +4,7 @@ using EduLab_Domain.Entities;
 using EduLab_Domain.IRepository;
 using EduLab_Application.Common;
 using EduLab_Application.DTOs.CourseProgress;
-using EduLab_Application.DTOs.Enrollment;
+using EduLab_Contracts.DTOs.Enrollment;
 using EduLab_Application.DTOs.Notification;
 using Microsoft.Extensions.Logging;
 using System;
@@ -90,20 +90,61 @@ namespace EduLab_Application.Services
                 var enrollments = await _enrollmentRepository.GetUserEnrollmentsAsync(userId, cancellationToken);
                 var enrollmentDtos = _mapper.Map<IEnumerable<EnrollmentDto>>(enrollments);
 
-                foreach (var enrollmentDto in enrollmentDtos)
+                var dtosList = enrollmentDtos.ToList();
+                if (dtosList.Count == 1)
                 {
+                    var enrollmentDto = dtosList[0];
                     enrollmentDto.ProgressPercentage = await CalculateProgressPercentage(enrollmentDto.Id, cancellationToken);
-
-                    // Use the new method
                     (double averageRating, int totalRatings, Dictionary<int, int> ratingDistribution) =
                         await _ratingRepository.GetCourseRatingSummaryRawAsync(enrollmentDto.CourseId, cancellationToken);
-
                     enrollmentDto.AverageRating = averageRating;
                     enrollmentDto.TotalRatings = totalRatings;
                     enrollmentDto.RatingDistribution = ratingDistribution;
                 }
-
-                return enrollmentDtos;
+                else if (dtosList.Count > 1)
+                {
+                    var courseIds = dtosList.Select(e => e.CourseId).Distinct().ToList();
+                    var batchedRatings = await _ratingRepository.QueryAsync(
+                        q => q.Where(r => courseIds.Contains(r.CourseId))
+                              .GroupBy(r => new { r.CourseId, r.Value })
+                              .Select(g => new { g.Key.CourseId, g.Key.Value, Count = g.Count() }),
+                        cancellationToken: cancellationToken);
+                    var ratingsByCourse = batchedRatings
+                        .GroupBy(x => x.CourseId)
+                        .ToDictionary(
+                            g => g.Key,
+                            g =>
+                            {
+                                var dist = new Dictionary<int, int> { { 1, 0 }, { 2, 0 }, { 3, 0 }, { 4, 0 }, { 5, 0 } };
+                                int total = 0;
+                                double weighted = 0;
+                                foreach (var row in g)
+                                {
+                                    if (dist.ContainsKey(row.Value)) dist[row.Value] = row.Count;
+                                    total += row.Count;
+                                    weighted += row.Value * row.Count;
+                                }
+                                var avg = total > 0 ? Math.Round(weighted / total, 1) : 0.0;
+                                return (avg, total, dist);
+                            });
+                    foreach (var enrollmentDto in dtosList)
+                    {
+                        enrollmentDto.ProgressPercentage = await CalculateProgressPercentage(enrollmentDto.Id, cancellationToken);
+                        if (ratingsByCourse.TryGetValue(enrollmentDto.CourseId, out var summary))
+                        {
+                            enrollmentDto.AverageRating = summary.avg;
+                            enrollmentDto.TotalRatings = summary.total;
+                            enrollmentDto.RatingDistribution = summary.dist;
+                        }
+                        else
+                        {
+                            enrollmentDto.AverageRating = 0.0;
+                            enrollmentDto.TotalRatings = 0;
+                            enrollmentDto.RatingDistribution = new Dictionary<int, int> { { 1, 0 }, { 2, 0 }, { 3, 0 }, { 4, 0 }, { 5, 0 } };
+                        }
+                    }
+                }
+                return dtosList;
             }
             catch (Exception ex)
             {
@@ -239,6 +280,18 @@ namespace EduLab_Application.Services
                 {
                     _logger.LogWarning("Course not found with ID: {CourseId}", courseId);
                     throw new KeyNotFoundException("Course not found");
+                }
+
+                if (course.Status != Coursestatus.Approved)
+                {
+                    _logger.LogWarning("Rejected enrollment in unapproved course {CourseId} with status {Status}", courseId, course.Status);
+                    throw new InvalidOperationException("Only approved courses are available for enrollment");
+                }
+
+                if (course.Price > 0)
+                {
+                    _logger.LogWarning("Rejected direct unpaid enrollment in paid course {CourseId} (Price={Price}) for user {UserId}", courseId, course.Price, userId);
+                    throw new UnauthorizedAccessException("Paid courses require verified payment before enrollment");
                 }
 
                 var enrollment = new Enrollment

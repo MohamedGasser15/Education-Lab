@@ -20,12 +20,11 @@ namespace EduLab_MVC.Common
             if (!isAdminArea)
                 return;
 
-            // Only auto-protect controllers that do NOT declare explicit authorization.
-            // Controllers/actions with explicit [Authorize] may be user-facing.
-            var hasExplicitAuthorization = controller.Attributes.OfType<AuthorizeAttribute>().Any()
-                || controller.Actions.Any(a => a.Attributes.OfType<AuthorizeAttribute>().Any());
+            // Apply AdminArea by default unless the controller itself declares [Authorize] or [AllowAnonymous].
+            var hasControllerLevelAuth = controller.Attributes.OfType<AuthorizeAttribute>().Any()
+                || controller.Attributes.OfType<AllowAnonymousAttribute>().Any();
 
-            if (!hasExplicitAuthorization)
+            if (!hasControllerLevelAuth)
             {
                 controller.Filters.Add(new AuthorizeFilter("AdminArea"));
             }

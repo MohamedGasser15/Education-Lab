@@ -1,7 +1,7 @@
-﻿using EduLab_Application.Common;
+using EduLab_Application.Common;
 using EduLab_Application.ServiceInterfaces;
 using EduLab_Application.DTOs.Notification;
-using EduLab_Application.DTOs.Student;
+using EduLab_Contracts.DTOs.Student;
 using EduLab_Domain.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -113,7 +113,7 @@ namespace EduLab_API.Controllers.Instructor
                 _logger.LogError(ex, "Error occurred in {OperationName}", operationName);
                 return StatusCode(StatusCodes.Status500InternalServerError, ApiResponse<object>.FailResponse(
                     "An error occurred while sending notification",
-                    new List<string> { ex.Message }));
+                    new List<string> { "Unexpected server error" }));
             }
         }
 
@@ -128,7 +128,7 @@ namespace EduLab_API.Controllers.Instructor
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> GetStudentsForNotification(
-            [FromQuery] List<string> selectedStudentIds = null,
+            [FromQuery] List<string>? selectedStudentIds = null,
             CancellationToken cancellationToken = default)
         {
             const string operationName = "GetStudentsForNotification";
@@ -159,7 +159,7 @@ namespace EduLab_API.Controllers.Instructor
                 _logger.LogError(ex, "Error occurred in {OperationName}", operationName);
                 return StatusCode(StatusCodes.Status500InternalServerError, ApiResponse<object>.FailResponse(
                     "An error occurred while retrieving students",
-                    new List<string> { ex.Message }));
+                    new List<string> { "Unexpected server error" }));
             }
         }
 
@@ -174,7 +174,7 @@ namespace EduLab_API.Controllers.Instructor
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> GetNotificationSummary(
-            [FromQuery] List<string> selectedStudentIds = null,
+            [FromQuery] List<string>? selectedStudentIds = null,
             CancellationToken cancellationToken = default)
         {
             const string operationName = "GetNotificationSummary";
@@ -205,7 +205,7 @@ namespace EduLab_API.Controllers.Instructor
                 _logger.LogError(ex, "Error occurred in {OperationName}", operationName);
                 return StatusCode(StatusCodes.Status500InternalServerError, ApiResponse<object>.FailResponse(
                     "An error occurred while retrieving notification summary",
-                    new List<string> { ex.Message }));
+                    new List<string> { "Unexpected server error" }));
             }
         }
         #endregion
@@ -246,7 +246,7 @@ namespace EduLab_API.Controllers.Instructor
                 _logger.LogError(ex, "Error occurred in {OperationName}", operationName);
                 return StatusCode(StatusCodes.Status500InternalServerError, ApiResponse<object>.FailResponse(
                     "An error occurred while retrieving students",
-                    new List<string> { ex.Message }));
+                    new List<string> { "Unexpected server error" }));
             }
         }
 
@@ -289,7 +289,7 @@ namespace EduLab_API.Controllers.Instructor
                 _logger.LogError(ex, "Error occurred in {OperationName}", operationName);
                 return StatusCode(StatusCodes.Status500InternalServerError, ApiResponse<object>.FailResponse(
                     "An error occurred while retrieving students summary",
-                    new List<string> { ex.Message }));
+                    new List<string> { "Unexpected server error" }));
             }
         }
 
@@ -319,6 +319,18 @@ namespace EduLab_API.Controllers.Instructor
                     return BadRequest(ApiResponse<object>.FailResponse("Student ID is required"));
                 }
 
+                var currentInstructorId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                                          ?? User.FindFirst("sub")?.Value;
+                if (!User.IsInRole(SD.Admin))
+                {
+                    if (string.IsNullOrEmpty(currentInstructorId))
+                        return Unauthorized();
+
+                    var myStudents = await _studentService.GetStudentsByInstructorAsync(currentInstructorId, cancellationToken);
+                    if (myStudents == null || !myStudents.Any(s => string.Equals(s.Id, studentId, StringComparison.Ordinal)))
+                        return Forbid();
+                }
+
                 var studentDetails = await _studentService.GetStudentDetailsAsync(studentId, cancellationToken);
 
                 if (studentDetails == null)
@@ -340,7 +352,7 @@ namespace EduLab_API.Controllers.Instructor
                 _logger.LogError(ex, "Error occurred in {OperationName} for student: {StudentId}", operationName, studentId);
                 return StatusCode(StatusCodes.Status500InternalServerError, ApiResponse<object>.FailResponse(
                     "An error occurred while retrieving student details",
-                    new List<string> { ex.Message }));
+                    new List<string> { "Unexpected server error" }));
             }
         }
 
@@ -383,6 +395,19 @@ namespace EduLab_API.Controllers.Instructor
                     return BadRequest(ApiResponse<object>.FailResponse("Subject and message are required"));
                 }
 
+                var currentInstructorId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                                          ?? User.FindFirst("sub")?.Value;
+                if (!User.IsInRole(SD.Admin))
+                {
+                    if (string.IsNullOrEmpty(currentInstructorId))
+                        return Unauthorized();
+
+                    var myStudents = await _studentService.GetStudentsByInstructorAsync(currentInstructorId, cancellationToken);
+                    var allowedIds = new HashSet<string>(myStudents?.Select(s => s.Id) ?? Enumerable.Empty<string>(), StringComparer.Ordinal);
+                    if (messageDto.StudentIds.Any(id => !allowedIds.Contains(id)))
+                        return Forbid();
+                }
+
                 var result = await _studentService.SendBulkMessageAsync(messageDto, cancellationToken);
 
                 if (result)
@@ -406,7 +431,7 @@ namespace EduLab_API.Controllers.Instructor
                 _logger.LogError(ex, "Error occurred in {OperationName}", operationName);
                 return StatusCode(StatusCodes.Status500InternalServerError, ApiResponse<object>.FailResponse(
                     "An error occurred while sending bulk message",
-                    new List<string> { ex.Message }));
+                    new List<string> { "Unexpected server error" }));
             }
         }
 
@@ -449,7 +474,7 @@ namespace EduLab_API.Controllers.Instructor
                 _logger.LogError(ex, "Error occurred in {OperationName}", operationName);
                 return StatusCode(StatusCodes.Status500InternalServerError, ApiResponse<object>.FailResponse(
                     "An error occurred while retrieving students",
-                    new List<string> { ex.Message }));
+                    new List<string> { "Unexpected server error" }));
             }
         }
 
@@ -495,7 +520,7 @@ namespace EduLab_API.Controllers.Instructor
                 _logger.LogError(ex, "Error occurred in {OperationName}", operationName);
                 return StatusCode(StatusCodes.Status500InternalServerError, ApiResponse<object>.FailResponse(
                     "An error occurred while retrieving students progress",
-                    new List<string> { ex.Message }));
+                    new List<string> { "Unexpected server error" }));
             }
         }
         #endregion

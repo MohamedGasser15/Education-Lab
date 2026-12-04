@@ -1,241 +1,107 @@
-<div align="center">
+# EducationLab
 
-  <img src="./Documentation/assets/edulab_readme_banner.png" alt="EduLab Monorepo Ecosystem Showcase" width="100%" style="border-radius: 14px; box-shadow: 0 12px 36px rgba(0,0,0,0.18);" />
+![EducationLab Banner](Documentation/assets/edulab_readme_banner.png)
 
-  <br/><br/>
+**EducationLab** is an educational e-learning platform monorepo built as a full-stack software engineering portfolio project. It combines an **ASP.NET Core (.NET 10 LTS) REST API**, an **ASP.NET Core MVC Web Portal**, a **Flutter Mobile Application**, and **Shared HTTP Contracts** backed by **SQL Server & Entity Framework Core**.
 
-  [![.NET 9](https://img.shields.io/badge/.NET%209.0-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com)
-  [![ASP.NET Core MVC](https://img.shields.io/badge/ASP.NET%20Core%20MVC-512BD4?style=for-the-badge&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/apps/aspnet/mvc)
-  [![Flutter](https://img.shields.io/badge/Flutter-02569B?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev)
-  [![Dart](https://img.shields.io/badge/Dart-0175C2?style=for-the-badge&logo=dart&logoColor=white)](https://dart.dev)
-  [![Clean Architecture](https://img.shields.io/badge/Architecture-Clean%20Architecture-7C3AED?style=for-the-badge)](#-monorepo-architecture)
-  [![SQL Server](https://img.shields.io/badge/Database-SQL%20Server%20%2B%20EF%20Core-CC292B?style=for-the-badge&logo=microsoftsqlserver&logoColor=white)](https://www.microsoft.com/sql-server)
-  [![Stripe Payments](https://img.shields.io/badge/Payments-Stripe%203D%20Secure-635BFF?style=for-the-badge&logo=stripe&logoColor=white)](https://stripe.com)
-  [![Real-Time SignalR](https://img.shields.io/badge/Real--Time-SignalR%20WebSockets-2563EB?style=for-the-badge&logo=signal&logoColor=white)](https://dotnet.microsoft.com/apps/aspnet/signalr)
-  [![Scalar API Docs](https://img.shields.io/badge/API%20Docs-Scalar%20Interactive-FF5722?style=for-the-badge&logo=openapiinitiative&logoColor=white)](https://edulab.runasp.net/scalar/v1)
-
-  <p align="center">
-    <b>A modern, enterprise-grade multi-platform Learning Management System (LMS) monorepo. Featuring a high-throughput .NET 9.0 Clean Architecture REST API, an ASP.NET Core MVC Admin & Instructor Portal, and a production-grade Flutter Mobile Application (iOS & Android).</b>
-  </p>
-
-  <p align="center">
-    <a href="#-monorepo-architecture">Monorepo Architecture</a> •
-    <a href="#-applications--subsystems">Subsystems</a> •
-    <a href="#-core-platform-features">Features</a> •
-    <a href="#-technology-stack">Tech Stack</a> •
-    <a href="#-quick-start--setup">Getting Started</a> •
-    <a href="#-api-documentation">API Docs</a> •
-    <a href="#-author--contact">Author</a>
-  </p>
-
-</div>
+> **Scope Notice:** EducationLab is a non-commercial educational portfolio project. Payment workflows use **Stripe Test Mode** exclusively.
 
 ---
 
-## 🏛️ Monorepo Architecture
+## Core Features
 
-EduLab is structured as an enterprise monorepo with strict decoupling between the core domain services, web portal, and client applications:
-
-```
-EduLab Monorepo/
-├── apps/
-│   ├── api/                    # 🚀 Backend Core REST API (.NET 9.0 Clean Architecture)
-│   │   ├── EduLab_Domain/      # Enterprise business entities, domain events, specifications
-│   │   ├── EduLab_Application/ # Use cases, DTOs, CQRS/Service interfaces, validations
-│   │   ├── EduLab_Infrastructure/ # EF Core 9 Data Access, SQL Server, Stripe, MailKit
-│   │   ├── EduLab_API/         # API controllers, JWT/OAuth handlers, SignalR Hubs
-│   │   └── EduLab.Tests/       # Unit & Integration test suites
-│   │
-│   ├── web/                    # 🌐 Web Application Portal (ASP.NET Core MVC 9.0)
-│   │   └── EduLab_MVC/         # Admin, Instructor & Learner views, Tailwind CSS
-│   │
-│   └── mobile/                 # 📱 Mobile Application (Flutter & Dart SDK ^3.11.0)
-│       ├── lib/                # Feature-First Clean Architecture (AR/EN RTL/LTR)
-│       └── test/               # 60+ Unit, Widget & State test suites
-│
-├── Documentation/              # 📚 Technical module specifications & API blueprints
-└── EduLab Project.sln          # Visual Studio solution file
-```
+- **Role-Based Platform:** Learner, Instructor, and Admin portals with granular authorization policies.
+- **Course Catalog & Learning Player:** Multi-section curriculum, protected video range streaming, downloadable lecture resources, completion progress tracking, active-lecture resume, ratings, and PDF/PNG certificate generation.
+- **Cart, Wishlist & Checkout:** Server-authoritative pricing, coupon validation and capacity reservation, Stripe Test Mode checkout, webhook reconciliation, and refund request workflows.
+- **Instructor & Admin Operations:** Course submission/approval queues, instructor applications, revenue dashboards, user/role management, content moderation reports, and real-time SignalR support chat.
+- **Localization & Accessibility:** 20 supported languages (`ar`, `en`, and 18 additional locales), full RTL/LTR support, and light/dark themes.
 
 ---
 
-## 📱 Subsystems & Applications
+## Technology Stack
 
-<table>
-  <tr>
-    <td width="33%" valign="top">
-      <h3 align="center">🚀 Backend API</h3>
-      <p align="center"><b>.NET 9.0 RESTful API</b></p>
-      <ul>
-        <li>Domain-Driven Clean Architecture</li>
-        <li>JWT Bearer & OAuth 2.0 (Google/FB)</li>
-        <li>Entity Framework Core 9 Code-First</li>
-        <li>Bidirectional <b>SignalR Support Hub</b></li>
-        <li>Stripe.net Payment webhook processing</li>
-        <li>Scalar interactive API documentation</li>
-      </ul>
-      <p align="center">
-        <a href="./apps/api"><b>Explore API &rarr;</b></a>
-      </p>
-    </td>
-    <td width="33%" valign="top">
-      <h3 align="center">🌐 Web Portal</h3>
-      <p align="center"><b>ASP.NET Core MVC 9.0</b></p>
-      <ul>
-        <li>Comprehensive <b>Admin Dashboard</b> (Courses, Coupons, Roles, Analytics)</li>
-        <li>Instructor course authoring & curriculum</li>
-        <li>Real-time revenue & student analytics</li>
-        <li>Role-based access control (Claims & Permissions)</li>
-        <li>Tailwind CSS + Responsive glassmorphism & 3D Interactive Card Preview</li>
-        <li>Multi-lingual localization across <b>20 languages</b> (100% resource parity)</li>
-      </ul>
-      <p align="center">
-        <a href="./apps/web"><b>Explore Web &rarr;</b></a>
-      </p>
-    </td>
-    <td width="33%" valign="top">
-      <h3 align="center">📱 Mobile App</h3>
-      <p align="center"><b>Flutter 3.x (iOS & Android)</b></p>
-      <ul>
-        <li>Feature-First Clean Architecture</li>
-        <li>Immersive multi-bitrate video player</li>
-        <li>Promotional coupon engine with live API validation</li>
-        <li>Hardware keychain token encryption</li>
-        <li>Stripe 3D Secure checkout & zero-cost enrollments</li>
-        <li>Live SignalR support chat</li>
-        <li>Native multi-lingual localization across <b>20 languages</b> (RTL/LTR)</li>
-      </ul>
-      <p align="center">
-        <a href="./apps/mobile"><b>Explore Mobile &rarr;</b></a>
-      </p>
-    </td>
-  </tr>
-</table>
+- **Backend API:** ASP.NET Core Web API (`.NET 10 LTS`), Entity Framework Core `10.0.15`, ASP.NET Core Identity, JWT Bearer + Refresh Token rotation, SignalR, AutoMapper, Stripe.NET (Test Mode), Firebase Admin SDK, QuestPDF / SkiaSharp.
+- **Web Portal:** ASP.NET Core MVC (`.NET 10 LTS`), Razor Views, Tailwind CSS, modular JavaScript, Cookie + JWT authentication, Data Protection.
+- **Mobile App:** Flutter (`Dart 3`), `Provider` state management, `GetIt` service locator, `Dio` / HTTP client, `flutter_secure_storage`, `video_player` / `chewie`, `intl` (`20` ARB localizations).
+- **Database:** SQL Server / LocalDB (`55` EF Core migrations).
 
 ---
 
-## 🌟 Core Platform Features
-
-- 🔐 **Unified Authentication & Security**: JWT bearer tokens, Refresh token rotation, Two-Factor Auth (2FA), and Social Logins (Google & Facebook).
-- 🎓 **Rich Curriculum & Course Management**: Multi-module lessons, video streaming progress tracking, quizzes, and downloadable resources.
-- 💳 **Complete E-Commerce & Promotional Coupons**: Dynamic shopping cart, configurable promo codes (percentage & fixed discounts with minimum spend & usage quotas), interactive **3D card flip checkout**, and **Stripe 3D Secure (SCA)** card processing.
-- 🏆 **Cryptographic Certificate Verification**: Verified digital course completion certificates with scannable QR verification endpoints.
-- 💬 **Real-Time Live Support (SignalR)**: Low-latency live messaging between learners and support admins via WebSockets.
-- 🔔 **Intelligent Cloud Notifications**: Firebase Cloud Messaging (FCM) + scheduled device alerts.
-- 🌍 **Enterprise Multi-Lingual Architecture**: Full synchronized localization across **20 languages** (AR, EN, FR, DE, ES, JA, ZH, etc.) with automatic RTL/LTR layout switching and Slate Dark/Light mode tokens.
-
----
-
-## 🛠️ Technology Stack
-
-| Domain | Technology | Description |
-|:---|:---|:---|
-| **Backend Framework** | .NET 9.0 / C# 13 | High-performance enterprise REST API |
-| **Web Framework** | ASP.NET Core MVC 9.0 | Server-rendered portal with Tailwind CSS |
-| **Mobile Framework** | Flutter 3.x / Dart 3.x | Cross-platform native iOS & Android app |
-| **Database & ORM** | SQL Server + EF Core 9.0 | Relational storage with automated migrations |
-| **Real-Time Engine** | SignalR Core WebSockets | Real-time bidirectional support hub |
-| **Payment Gateway** | Stripe API (Stripe.net) | 3D Secure 2.0 card tokenization & payments |
-| **Security & Auth** | ASP.NET Core Identity + JWT | Multi-provider authentication with 2FA |
-| **API Documentation** | Scalar + OpenAPI | Modern interactive API documentation |
-| **Push Notifications** | Firebase Cloud Messaging (FCM) | Cross-platform push notifications |
-| **Email Service** | MailKit / MimeKit | Transactional SMTP notification engine |
-
----
-
-## 🚀 Quick Start & Setup
-
-### 1. Prerequisites
-- [.NET 9.0 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)
-- [Flutter SDK](https://docs.flutter.dev/get-started/install) (`^3.11.0`)
-- [SQL Server](https://www.microsoft.com/sql-server) or SQL Server Express
-- Visual Studio 2022 / VS Code with C# Dev Kit & Flutter extensions
-
----
-
-### 2. Backend & Database Setup
-
-```bash
-# 1. Restore all .NET dependencies across the monorepo
-dotnet restore "EduLab Project.sln"
-
-# 2. Configure connection string in apps/api/EduLab_API/appsettings.json
-
-# 3. Apply database migrations
-cd apps/api/EduLab_API
-dotnet ef database update
-
-# 4. Run the Backend REST API
-dotnet run --project EduLab_API.csproj
-```
-
----
-
-### 3. Web Portal Setup
-
-```bash
-# Navigate to the MVC web project and run
-cd apps/web/EduLab_MVC
-dotnet run --project EduLab_MVC.csproj
-```
-
----
-
-### 4. Mobile Application Setup
-
-```bash
-# Navigate to mobile project
-cd apps/mobile
-
-# Get Flutter dependencies
-flutter pub get
-
-# Run test suites (60+ passing tests)
-flutter test
-
-# Launch on simulator or physical device
-flutter run
-```
-
----
-
-## 📖 API Documentation
-
-The REST API includes interactive API documentation powered by **Scalar**. When the backend is running:
+## Monorepo Structure
 
 ```text
-https://edulab.runasp.net/scalar/v1
+EducationLab/
+├── apps/
+│   ├── api/
+│   │   ├── EduLab_API/              # REST API controllers, middleware, hubs, Program.cs
+│   │   ├── EduLab_Application/      # Application services, DTOs, validators, interfaces
+│   │   ├── EduLab_Domain/           # Domain entities, enums, repository interfaces
+│   │   ├── EduLab_Infrastructure/   # EF Core DbContext, migrations, repositories, gateways
+│   │   ├── EduLab_Seeder/           # Standalone data seeding utility
+│   │   └── EduLab.Tests/            # xUnit unit, architecture, contract, security & LocalDB tests
+│   ├── web/
+│   │   └── EduLab_MVC/              # ASP.NET Core MVC portal (Learner, Instructor, Admin areas)
+│   ├── mobile/                      # Flutter Android/iOS client + widget/unit tests
+│   └── shared/
+│       └── EduLab_Contracts/        # Shared HTTP request/response contracts (API <-> MVC)
+├── Documentation/
+│   ├── Guides/                      # Setup, security/payments, and CI/CD guides
+│   ├── Modules/                     # Controller and module reference docs
+│   ├── Architecture/                # Evaluation rubrics
+│   └── Archive/                     # Historical engineering checkpoints & inventories
+├── .github/workflows/               # .NET CI, Flutter CI, and MonsterASP deployment workflows
+├── .env.example                     # Environment variable template (placeholders only)
+├── global.json                      # Pins .NET SDK 10.0.404
+└── EduLab Project.sln               # Full .NET solution
 ```
 
 ---
 
-## 🧪 Quality Assurance & Testing
+## Quick Start
 
-```bash
-# Run all .NET Backend test suites
-dotnet test "EduLab Project.sln"
+### 1. Prerequisites
 
-# Run all Flutter Mobile test suites with coverage
-cd apps/mobile && flutter test --coverage
+- [.NET 10 SDK (`10.0.404`)](global.json) & EF Core CLI (`10.0.15`)
+- SQL Server or SQL Server LocalDB (`(localdb)\mssqllocaldb`)
+- Flutter SDK (`3.x`) & Android SDK (`36.1` + OpenJDK 21 for Android builds)
+- Node.js (`18+` for JS syntax checks)
+
+### 2. Configure Environment
+
+Copy `.env.example` or `appsettings.Example.json` templates and populate local development secrets using `dotnet user-secrets` (never commit real secrets). See [Setup & Configuration Guide](Documentation/Guides/SETUP_AND_CONFIGURATION.md) for all required keys.
+
+### 3. Run Database, API & MVC
+
+```powershell
+dotnet restore "EduLab Project.sln"
+dotnet build "EduLab Project.sln" --no-incremental --no-restore
+
+dotnet ef database update --project apps/api/EduLab_Infrastructure/EduLab_Infrastructure.csproj --startup-project apps/api/EduLab_API/EduLab_API.csproj
+
+dotnet run --project apps/api/EduLab_API/EduLab_API.csproj
+dotnet run --project apps/web/EduLab_MVC/EduLab_MVC.csproj
+```
+
+### 4. Run Tests & Builds
+
+```powershell
+# .NET full test suite (includes LocalDB concurrency & API HTTP integration tests)
+dotnet test "EduLab Project.sln" --no-build
+
+# Flutter static analysis, tests, and Android APK build
+cd apps/mobile
+flutter pub get
+flutter analyze --no-pub
+flutter test --no-pub -j 2
+flutter build apk --debug
 ```
 
 ---
 
-## 👨‍💻 Author & Contact
+## Documentation
 
-Developed with dedication by **Mohamed Gasser**
-
-<p align="left">
-  <a href="https://www.linkedin.com/in/mohamedgasser15" target="_blank">
-    <img src="https://img.shields.io/badge/LinkedIn-0077B5?style=for-the-badge&logo=linkedin&logoColor=white" alt="LinkedIn" />
-  </a>
-  <a href="https://github.com/MohamedGasser15" target="_blank">
-    <img src="https://img.shields.io/badge/GitHub-100000?style=for-the-badge&logo=github&logoColor=white" alt="GitHub" />
-  </a>
-</p>
-
----
-
-<div align="center">
-  <sub>Built for students, educators, and enterprise learning ecosystems. © 2026 EduLab Monorepo. All rights reserved.</sub>
-</div>
+- [Setup & Configuration Guide](Documentation/Guides/SETUP_AND_CONFIGURATION.md)
+- [Security, Payments & Database Operations](Documentation/Guides/SECURITY_AND_PAYMENTS.md)
+- [CI/CD & MonsterASP Deployment Guide](Documentation/Guides/CICD_AND_DEPLOYMENT.md)
+- [Module Documentation Index](Documentation/Modules/README.md)
+- [Historical Engineering Archive](Documentation/Archive/)

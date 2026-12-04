@@ -1,6 +1,6 @@
 using EduLab_API.Hubs;
 using EduLab_Application.Common.Constants;
-using EduLab_Application.DTOs.Support;
+using EduLab_Contracts.DTOs.Support;
 using EduLab_Application.ServiceInterfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -80,7 +80,7 @@ namespace EduLab_API.Controllers.Learner
             if (string.IsNullOrWhiteSpace(request?.Message))
                 return BadRequest(new { message = "Message is required" });
 
-            var conversation = await _supportService.CreateConversationAsync(userId, request?.Subject, request.Message, cancellationToken);
+            var conversation = await _supportService.CreateConversationAsync(userId, request.Subject ?? string.Empty, request.Message, cancellationToken);
 
             await SupportHub.NotifyAgentsConversationsChangedAsync(_hubContext);
 

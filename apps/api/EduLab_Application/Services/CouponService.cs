@@ -76,6 +76,8 @@ namespace EduLab_Application.Services
 
             var normalizedCode = dto.Code.Trim().ToUpper();
 
+            ValidateCouponValues(dto.DiscountType, dto.DiscountValue, dto.MinimumSpend, dto.MaxDiscountAmount);
+
             if (await _couponRepository.CodeExistsAsync(normalizedCode, null, cancellationToken))
             {
                 throw new InvalidOperationException($"Coupon code '{normalizedCode}' already exists.");
@@ -124,6 +126,7 @@ namespace EduLab_Application.Services
             }
 
             var normalizedCode = dto.Code.Trim().ToUpper();
+            ValidateCouponValues(dto.DiscountType, dto.DiscountValue, dto.MinimumSpend, dto.MaxDiscountAmount);
             if (await _couponRepository.CodeExistsAsync(normalizedCode, id, cancellationToken))
             {
                 throw new InvalidOperationException($"Coupon code '{normalizedCode}' is already used by another coupon.");
@@ -379,8 +382,23 @@ namespace EduLab_Application.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error recording coupon usage for coupon ID {CouponId}", couponId);
-                // Do not throw so payment/checkout flow isn't interrupted
+                throw;
             }
+        }
+
+        private static void ValidateCouponValues(DiscountType discountType, decimal discountValue, decimal? minimumSpend, decimal? maxDiscountAmount)
+        {
+            if (discountValue <= 0)
+                throw new InvalidOperationException("Discount value must be greater than zero.");
+
+            if (discountType == DiscountType.Percentage && discountValue > 100)
+                throw new InvalidOperationException("Percentage discount cannot exceed 100%.");
+
+            if (minimumSpend.HasValue && minimumSpend.Value < 0)
+                throw new InvalidOperationException("Minimum spend cannot be negative.");
+
+            if (maxDiscountAmount.HasValue && maxDiscountAmount.Value < 0)
+                throw new InvalidOperationException("Max discount amount cannot be negative.");
         }
 
         #endregion

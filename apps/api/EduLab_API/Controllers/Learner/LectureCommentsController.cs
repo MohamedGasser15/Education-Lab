@@ -176,6 +176,6 @@ namespace EduLab_API.Controllers.Learner
     /// </summary>
     public class ReplyRequest
     {
-        public string Content { get; set; }
+        public string Content { get; set; } = string.Empty;
     }
 }

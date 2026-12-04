@@ -1,4 +1,4 @@
-﻿using EduLab_MVC.Models.DTOs.Category;
+using EduLab_Contracts.DTOs.Category;
 
 namespace EduLab_MVC.Services.ServiceInterfaces
 {

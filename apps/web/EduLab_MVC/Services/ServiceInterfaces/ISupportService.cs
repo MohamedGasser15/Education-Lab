@@ -1,4 +1,4 @@
-using EduLab_MVC.Models.DTOs.Support;
+using EduLab_Contracts.DTOs.Support;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -11,11 +11,11 @@ namespace EduLab_MVC.Services.ServiceInterfaces
     {
         Task<System.Collections.Generic.List<SupportConversationDto>> GetUserConversationsAsync(CancellationToken cancellationToken = default);
 
-        Task<SupportConversationDto> CreateConversationAsync(string subject, string message, CancellationToken cancellationToken = default);
+        Task<SupportConversationDto?> CreateConversationAsync(string subject, string message, CancellationToken cancellationToken = default);
 
         Task<System.Collections.Generic.List<SupportMessageDto>> GetConversationMessagesAsync(int conversationId, CancellationToken cancellationToken = default);
 
-        Task<SupportMessageDto> SendUserMessageAsync(int conversationId, string content, CancellationToken cancellationToken = default);
+        Task<SupportMessageDto?> SendUserMessageAsync(int conversationId, string content, CancellationToken cancellationToken = default);
 
         Task<bool> CloseConversationAsync(int conversationId, CancellationToken cancellationToken = default);
 
@@ -25,9 +25,9 @@ namespace EduLab_MVC.Services.ServiceInterfaces
 
         Task<System.Collections.Generic.List<AdminSupportConversationDto>> GetAllConversationsAsync(CancellationToken cancellationToken = default);
 
-        Task<AdminSupportConversationDetailDto> GetConversationDetailAsync(int conversationId, CancellationToken cancellationToken = default);
+        Task<AdminSupportConversationDetailDto?> GetConversationDetailAsync(int conversationId, CancellationToken cancellationToken = default);
 
-        Task<SupportMessageDto> SendAgentMessageAsync(int conversationId, string content, CancellationToken cancellationToken = default);
+        Task<SupportMessageDto?> SendAgentMessageAsync(int conversationId, string content, CancellationToken cancellationToken = default);
 
         Task<bool> SetConversationStatusAsync(int conversationId, bool open, CancellationToken cancellationToken = default);
 

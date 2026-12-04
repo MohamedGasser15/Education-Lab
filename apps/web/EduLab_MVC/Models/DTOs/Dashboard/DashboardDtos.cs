@@ -19,9 +19,9 @@ namespace EduLab_MVC.Models.DTOs.Dashboard
     /// </summary>
     public class DashboardActivityDto
     {
-        public string Type { get; set; }
-        public string ActorName { get; set; }
-        public string CourseTitle { get; set; }
+        public string Type { get; set; } = string.Empty;
+        public string ActorName { get; set; } = string.Empty;
+        public string CourseTitle { get; set; } = string.Empty;
         public int? RatingValue { get; set; }
         public DateTime CreatedAt { get; set; }
     }
@@ -31,10 +31,10 @@ namespace EduLab_MVC.Models.DTOs.Dashboard
     /// </summary>
     public class LatestEnrollmentDto
     {
-        public string StudentName { get; set; }
-        public string CourseTitle { get; set; }
+        public string StudentName { get; set; } = string.Empty;
+        public string CourseTitle { get; set; } = string.Empty;
         public DateTime EnrolledAt { get; set; }
-        public string Status { get; set; }
+        public string Status { get; set; } = string.Empty;
     }
 
     /// <summary>
@@ -42,7 +42,7 @@ namespace EduLab_MVC.Models.DTOs.Dashboard
     /// </summary>
     public class CategoryDistributionDto
     {
-        public string Name { get; set; }
+        public string Name { get; set; } = string.Empty;
         public int Count { get; set; }
         public double Percentage { get; set; }
     }
@@ -72,6 +72,9 @@ namespace EduLab_MVC.Models.DTOs.Dashboard
         public List<LatestEnrollmentDto> LatestEnrollments { get; set; } = new List<LatestEnrollmentDto>();
 
         public List<DashboardActivityDto> RecentActivities { get; set; } = new List<DashboardActivityDto>();
+
+        public bool LoadFailed { get; set; }
+        public string? ErrorMessage { get; set; }
     }
 
     /// <summary>
@@ -79,7 +82,7 @@ namespace EduLab_MVC.Models.DTOs.Dashboard
     /// </summary>
     public class CoursePerformanceDto
     {
-        public string CourseTitle { get; set; }
+        public string CourseTitle { get; set; } = string.Empty;
         public int Students { get; set; }
         public decimal Revenue { get; set; }
         public double CompletionRate { get; set; }
@@ -90,7 +93,7 @@ namespace EduLab_MVC.Models.DTOs.Dashboard
     /// </summary>
     public class LecturePerformanceDto
     {
-        public string LectureTitle { get; set; }
+        public string LectureTitle { get; set; } = string.Empty;
         public int CompletionCount { get; set; }
         public int Duration { get; set; }
     }
@@ -100,8 +103,8 @@ namespace EduLab_MVC.Models.DTOs.Dashboard
     /// </summary>
     public class InstructorNotificationItemDto
     {
-        public string Title { get; set; }
-        public string Message { get; set; }
+        public string Title { get; set; } = string.Empty;
+        public string Message { get; set; } = string.Empty;
         public DateTime CreatedAt { get; set; }
         public bool IsRead { get; set; }
         public string? TitleKey { get; set; }
@@ -143,11 +146,11 @@ namespace EduLab_MVC.Models.DTOs.Dashboard
     /// </summary>
     public class RevenueTransactionDto
     {
-        public string StudentName { get; set; }
-        public string CourseTitle { get; set; }
+        public string StudentName { get; set; } = string.Empty;
+        public string CourseTitle { get; set; } = string.Empty;
         public decimal Amount { get; set; }
         public DateTime Date { get; set; }
-        public string Status { get; set; }
+        public string Status { get; set; } = string.Empty;
     }
 
     /// <summary>
@@ -155,7 +158,7 @@ namespace EduLab_MVC.Models.DTOs.Dashboard
     /// </summary>
     public class RevenueTopCourseDto
     {
-        public string CourseTitle { get; set; }
+        public string CourseTitle { get; set; } = string.Empty;
         public int Students { get; set; }
         public decimal Revenue { get; set; }
     }

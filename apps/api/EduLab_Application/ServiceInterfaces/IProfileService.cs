@@ -1,4 +1,5 @@
-﻿using EduLab_Application.DTOs.Profile;
+using EduLab_Contracts.DTOs.Profile;
+using EduLab_Application.DTOs.Profile;
 using System.Threading;
 using System.Threading.Tasks;
 

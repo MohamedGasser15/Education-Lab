@@ -51,6 +51,7 @@ namespace EduLab_API.Controllers
         public async Task<ActionResult> GetUserWishlist(CancellationToken cancellationToken = default)
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(userId)) return Unauthorized();
             var wishlist = await _wishlistService.GetUserWishlistAsync(userId, cancellationToken);
             return Ok(wishlist);
         }
@@ -75,6 +76,7 @@ namespace EduLab_API.Controllers
             CancellationToken cancellationToken = default)
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(userId)) return Unauthorized();
             var result = await _wishlistService.AddToWishlistAsync(userId, courseId, cancellationToken);
 
             if (result.Success)
@@ -103,6 +105,7 @@ namespace EduLab_API.Controllers
             CancellationToken cancellationToken = default)
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(userId)) return Unauthorized();
             var result = await _wishlistService.RemoveFromWishlistAsync(userId, courseId, cancellationToken);
 
             if (result.Success)
@@ -129,6 +132,7 @@ namespace EduLab_API.Controllers
             CancellationToken cancellationToken = default)
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(userId)) return Unauthorized();
             var isInWishlist = await _wishlistService.IsCourseInWishlistAsync(userId, courseId, cancellationToken);
             return Ok(new { isInWishlist });
         }
@@ -148,6 +152,7 @@ namespace EduLab_API.Controllers
         public async Task<ActionResult> GetWishlistCount(CancellationToken cancellationToken = default)
         {
             var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(userId)) return Unauthorized();
             var count = await _wishlistService.GetWishlistCountAsync(userId, cancellationToken);
             return Ok(new { count });
         }

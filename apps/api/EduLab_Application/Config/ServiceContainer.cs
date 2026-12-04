@@ -10,7 +10,9 @@ namespace EduLab_Application.Config
         public static IServiceCollection AddApplicationServices(
             this IServiceCollection services)
         {
+            services.AddSingleton<IOtpSecurityStore, OtpSecurityStore>();
             services.AddScoped<IStudentService, StudentService>();
+            services.AddScoped<INotificationBulkService, NotificationBulkService>();
             services.AddScoped<INotificationService, NotificationService>();
             services.AddScoped<IRatingService, RatingService>();
             services.AddScoped<IWishlistService, WishlistService>();
@@ -22,16 +24,11 @@ namespace EduLab_Application.Config
             services.AddScoped<IAuthService, AuthService>();
             services.AddScoped<IUserService, UserService>();
             services.AddScoped<ICategoryService, CategoryService>();
+            services.AddScoped<ICourseCatalogService, CourseCatalogService>();
             services.AddScoped<ICourseService, CourseService>();
             services.AddScoped<IHistoryService, HistoryService>();
-            services.AddScoped<IFileStorageService, FileStorageService>();
-            services.AddScoped<IVideoDurationService, VideoDurationService>();
-            services.AddScoped<IEmailSender, EmailSender>();
-            services.AddScoped<IIpService, IpService>();
-            services.AddScoped<ILinkBuilderService, LinkBuilderService>();
             services.AddScoped<IEmailTemplateService, EmailTemplateService>();
             services.AddScoped<IExternalLoginService, ExternalLoginService>();
-            services.AddScoped<ICurrentUserService, CurrentUserService>();
             services.AddScoped<IRoleService, RoleService>();
             services.AddScoped<IProfileService, ProfileService>();
             services.AddScoped<IUserSettingsService, UserSettingsService>();
@@ -44,7 +41,6 @@ namespace EduLab_Application.Config
             services.AddScoped<IReportService, ReportService>();
             services.AddScoped<IDashboardService, DashboardService>();
             services.AddScoped<ISupportService, SupportService>();
-            services.AddScoped<IPushNotificationService, PushNotificationService>();
             services.AddScoped<ILegalService, LegalService>();
             services.AddScoped<ICouponService, CouponService>();
 

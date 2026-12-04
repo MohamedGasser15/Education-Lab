@@ -1,9 +1,11 @@
 using System.Globalization;
+using System.IO;
 using EduLab_MVC.Common;
 using EduLab_MVC.Middlewares;
 using EduLab_MVC.Services;
 using EduLab_MVC.Services.ServiceInterfaces;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.Extensions.Options;
 
@@ -33,12 +35,14 @@ builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(optio
 {
     options.MultipartBodyLengthLimit = 524288000; // 500MB
     options.ValueLengthLimit = int.MaxValue;
-    options.MemoryBufferThreshold = int.MaxValue;
+    // Spill multipart uploads > 256 KB to temp disk instead of buffering up to 500 MB in managed RAM
+    options.MemoryBufferThreshold = 256 * 1024;
 });
 
 builder.Services.AddControllersWithViews(options =>
 {
     options.Conventions.Add(new AdminAreaAuthorizationConvention());
+    options.Filters.Add(new Microsoft.AspNetCore.Mvc.AutoValidateAntiforgeryTokenAttribute());
 })
     .AddViewLocalization()
     .AddDataAnnotationsLocalization();
@@ -47,7 +51,20 @@ builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy("AdminArea", policy =>
         policy.RequireAssertion(ctx =>
-            ctx.User.Claims.Any(c => AdminClaims.All.Contains(c.Type, StringComparer.OrdinalIgnoreCase))));
+            ctx.User.IsInRole(SD.Admin) ||
+            ctx.User.Claims.Any(c =>
+                AdminClaims.All.Contains(c.Type, StringComparer.OrdinalIgnoreCase) &&
+                string.Equals(c.Value, "true", StringComparison.OrdinalIgnoreCase))));
+
+    foreach (var claimType in AdminClaims.All)
+    {
+        options.AddPolicy(claimType, policy =>
+            policy.RequireAssertion(ctx =>
+                ctx.User.IsInRole(SD.Admin) ||
+                ctx.User.Claims.Any(c =>
+                    string.Equals(c.Type, claimType, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(c.Value, "true", StringComparison.OrdinalIgnoreCase))));
+    }
 });
 
 builder.Services.AddHttpClient("EduLabAPI", client =>
@@ -90,11 +107,19 @@ builder.Services.AddScoped<IReportService, ReportService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<ISupportService, SupportService>();
 builder.Services.AddScoped<ICurrencyService, CurrencyService>();
+var dpKeysDir = Path.Combine(builder.Environment.ContentRootPath, "App_Data", "DataProtectionKeys");
+Directory.CreateDirectory(dpKeysDir);
+builder.Services.AddDataProtection()
+    .SetApplicationName("EduLab")
+    .PersistKeysToFileSystem(new DirectoryInfo(dpKeysDir));
+
 builder.Services.AddSession(options =>
 {
     options.IdleTimeout = TimeSpan.FromHours(1);
     options.Cookie.HttpOnly = true;
     options.Cookie.IsEssential = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
 });
 
 // ✅ Authentication Schemes
@@ -145,6 +170,24 @@ var requestLocalizationOptions = new RequestLocalizationOptions
 app.UseRequestLocalization(requestLocalizationOptions);
 
 // Pipeline
+if (!app.Environment.IsEnvironment("Testing"))
+{
+    var jwtKey = app.Configuration["Jwt:Key"] ?? app.Configuration["JWT:Key"];
+    if (string.IsNullOrWhiteSpace(jwtKey) || System.Text.Encoding.UTF8.GetByteCount(jwtKey) < 32)
+    {
+        app.Logger.LogCritical("MVC startup aborted: 'Jwt:Key' is missing or shorter than 32 bytes.");
+        throw new InvalidOperationException(
+            "MVC startup aborted: 'Jwt:Key' is missing or shorter than 32 bytes. " +
+            "Configure 'Jwt:Key' matching EduLab_API's JWT signing key in appsettings.Production.json, User Secrets, or environment variable 'Jwt__Key'.");
+    }
+}
+
+app.UseForwardedHeaders(new ForwardedHeadersOptions
+{
+    ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor |
+                       Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto
+});
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error/{0}");
@@ -152,6 +195,34 @@ if (!app.Environment.IsDevelopment())
 }
 app.UseStatusCodePagesWithReExecute("/Error/{0}");
 app.UseHttpsRedirection();
+
+app.Use(async (context, next) =>
+{
+    context.Response.Headers.TryAdd("X-Content-Type-Options", "nosniff");
+    context.Response.Headers.TryAdd("X-Frame-Options", "SAMEORIGIN");
+    context.Response.Headers.TryAdd("Referrer-Policy", "strict-origin-when-cross-origin");
+    context.Response.Headers.TryAdd("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    await next();
+});
+
+if (!app.Environment.IsEnvironment("Testing"))
+{
+    var jwtKey = app.Configuration["Jwt:Key"] ?? app.Configuration["JWT:Key"];
+    if (string.IsNullOrWhiteSpace(jwtKey) || System.Text.Encoding.UTF8.GetByteCount(jwtKey) < 32)
+    {
+        app.Logger.LogCritical("MVC startup aborted: 'Jwt:Key' is missing or shorter than 32 bytes.");
+        throw new InvalidOperationException(
+            "MVC startup aborted: 'Jwt:Key' is missing or shorter than 32 bytes. " +
+            "Configure 'Jwt:Key' matching EduLab_API's JWT signing key in appsettings.Production.json, User Secrets, or environment variable 'Jwt__Key'.");
+    }
+}
+
+app.UseForwardedHeaders(new ForwardedHeadersOptions
+{
+    ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor |
+                       Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto
+});
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseResponseCompression();
@@ -166,10 +237,10 @@ app.UseStaticFiles(new StaticFileOptions
 app.UseRouting();
 app.UseSession();
 
-// ✅ Middleware
-app.UseMiddleware<JwtCookieMiddleware>();
+// ✅ Middleware: refresh expired access tokens BEFORE validating JWT into HttpContext.User
 app.UseMiddleware<GuestIdMiddleware>();
 app.UseMiddleware<TokenRefreshMiddleware>();
+app.UseMiddleware<JwtCookieMiddleware>();
 app.UseMiddleware<MaintenanceModeMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();

@@ -1,5 +1,5 @@
 using EduLab_API.Controllers.Admin;
-using EduLab_Application.DTOs.Category;
+using EduLab_Contracts.DTOs.Category;
 using EduLab_Application.ServiceInterfaces;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;

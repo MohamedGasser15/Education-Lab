@@ -68,5 +68,13 @@ namespace EduLab_Application.ServiceInterfaces
         /// <param name="approve">True to approve and issue refund, false to reject</param>
         /// <param name="rejectionReason">Reason when rejecting</param>
         Task<RefundResponseDto> AdminProcessRefundAsync(int requestId, string adminId, bool approve, string? rejectionReason = null, CancellationToken cancellationToken = default);
+
+        Task<PaymentResponse> ConfirmPaymentForUserAsync(string userId, string paymentIntentId, CancellationToken cancellationToken = default);
+
+        Task<PaymentResponse> ProcessCheckoutSuccessForUserAsync(string userId, string sessionId, CancellationToken cancellationToken = default);
+
+        Task<PaymentResponse> GetCheckoutStatusAsync(string userId, string referenceOrStripeId, CancellationToken cancellationToken = default);
+
+        Task<bool> HandleStripeWebhookAsync(string jsonPayload, string stripeSignature, CancellationToken cancellationToken = default);
     }
 }

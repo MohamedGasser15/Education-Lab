@@ -1,4 +1,4 @@
-﻿using EduLab_MVC.Models.DTOs.Wishlist;
+using EduLab_Contracts.DTOs.Wishlist;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 
@@ -17,12 +17,12 @@ namespace EduLab_MVC.Services.ServiceInterfaces
         /// <summary>
         /// Adds a course to the current user's wishlist.
         /// </summary>
-        Task<WishlistResponse> AddToWishlistAsync(int courseId, CancellationToken cancellationToken = default);
+        Task<WishlistResponse?> AddToWishlistAsync(int courseId, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Removes a course from the current user's wishlist.
         /// </summary>
-        Task<WishlistResponse> RemoveFromWishlistAsync(int courseId, CancellationToken cancellationToken = default);
+        Task<WishlistResponse?> RemoveFromWishlistAsync(int courseId, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Checks whether a course is in the current user's wishlist.

@@ -6,6 +6,7 @@ class ApiConstants {
   static const String register = "auth/Register";
   static const String refresh = "auth/refresh";
   static const String revoke = "auth/revoke";
+  static const String signalrTicket = "auth/signalr-ticket";
   static const String sendCode = "auth/send-code";
   static const String verifyEmail = "auth/verify-email";
   static const String forgotPassword = "auth/forgot-password";
@@ -100,6 +101,7 @@ class ApiConstants {
   static const String createPaymentIntent = "Payment/create-payment-intent";
   static const String confirmPayment = "Payment/confirm-payment";
   static const String createCheckoutSession = "Payment/create-checkout-session";
+  static String checkoutStatusPath(String ref) => "Payment/checkout-status/$ref";
   static const String paymentUserData = "Payment/user-data";
   static const String stripePublishableKey =
       "pk_test_51S7GqdCqTufWux0JBFHAvznc9T07iHHyIUBOYl8FQoIkwp4WPj5jCP6uqt3ynHqqVGDjOt3NtDwFA1SpJ9iTcNYd00gSFPnDdc";
@@ -134,7 +136,7 @@ class ApiConstants {
   static const String legalAll = "Legal/all";
 
   // --- Dynamic Path Helpers ---
-  static String courseDetailsPath(int courseId) => '$course/$courseId';
+  static String courseDetailsPath(int courseId) => '$learnerCourse/$courseId';
   static String categoryCoursesPath(int categoryId) =>
       '$learnerCourseApprovedByCategory/$categoryId';
   static String topCategoriesPath(int count) => '$categoryTop?count=$count';

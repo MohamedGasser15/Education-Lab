@@ -91,9 +91,15 @@ class _CertificateViewScreenState extends State<CertificateViewScreen> {
       );
       painter.paint(canvas, const Size(1414, 1000));
       final picture = recorder.endRecording();
-      final img = await picture.toImage(1414, 1000);
-      final byteData = await img.toByteData(format: ui.ImageByteFormat.png);
-      return byteData?.buffer.asUint8List();
+      ui.Image? img;
+      try {
+        img = await picture.toImage(1414, 1000);
+        final byteData = await img.toByteData(format: ui.ImageByteFormat.png);
+        return byteData?.buffer.asUint8List();
+      } finally {
+        img?.dispose();
+        picture.dispose();
+      }
     } catch (e) {
       debugPrint('[CertificateView] Error rendering certificate: $e');
       return null;

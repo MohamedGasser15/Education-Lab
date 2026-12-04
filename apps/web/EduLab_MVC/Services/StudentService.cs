@@ -1,6 +1,7 @@
+using EduLab_Contracts.DTOs.Student;
 using EduLab_MVC.Common;
 using EduLab_MVC.Models.DTOs.Notifications;
-using EduLab_MVC.Models.DTOs.Student;
+using EduLab_Contracts.DTOs.Student;
 using EduLab_MVC.Models.Response;
 using EduLab_MVC.Services.ServiceInterfaces;
 using Newtonsoft.Json;

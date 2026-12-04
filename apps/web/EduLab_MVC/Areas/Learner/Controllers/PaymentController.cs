@@ -1,5 +1,5 @@
-﻿// EduLab_MVC/Controllers/PaymentController.cs
-using EduLab_MVC.Models.DTOs.Cart;
+// EduLab_MVC/Controllers/PaymentController.cs
+using EduLab_Contracts.DTOs.Cart;
 using EduLab_MVC.Models.DTOs.Payment;
 using EduLab_MVC.Resources;
 using Microsoft.Extensions.Localization;
@@ -69,7 +69,7 @@ namespace EduLab_MVC.Controllers
             {
                 _logger.LogInformation("Loading checkout page");
 
-                var cart = await _cartService.GetUserCartAsync(cancellationToken);
+                var cart = await _cartService.GetUserCartAsync(cancellationToken) ?? new CartDto();
                 if (cart == null || cart.Items.Count == 0)
                 {
                     _logger.LogWarning("Cart is empty, redirecting to cart page");
@@ -122,7 +122,10 @@ namespace EduLab_MVC.Controllers
                     {
                         success = true,
                         clientSecret = response.ClientSecret,
-                        paymentIntentId = response.PaymentIntentId
+                        paymentIntentId = response.PaymentIntentId,
+                        amount = response.Amount,
+                        status = response.Status,
+                        checkoutReferenceId = response.CheckoutReferenceId
                     });
                 }
 
@@ -200,8 +203,11 @@ namespace EduLab_MVC.Controllers
                     return Json(new
                     {
                         success = true,
-                        sessionId = response.PaymentIntentId,
-                        clientSecret = response.ClientSecret
+                        sessionId = response.SessionId ?? response.PaymentIntentId,
+                        clientSecret = response.ClientSecret,
+                        checkoutUrl = response.CheckoutUrl,
+                        status = response.Status,
+                        checkoutReferenceId = response.CheckoutReferenceId
                     });
                 }
 
@@ -261,7 +267,7 @@ namespace EduLab_MVC.Controllers
             {
                 _logger.LogInformation("Getting payment data via AJAX");
 
-                var cart = await _cartService.GetUserCartAsync(cancellationToken);
+                var cart = await _cartService.GetUserCartAsync(cancellationToken) ?? new CartDto();
                 var baseUrl = _paymentService.GetBaseUrl();
 
                 var data = new
@@ -295,7 +301,6 @@ namespace EduLab_MVC.Controllers
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>Payment result view</returns>
         [HttpGet]
-        [AllowAnonymous]
         public async Task<IActionResult> PaymentResult(string session_id, bool success, CancellationToken cancellationToken = default)
         {
             using var scope = _logger.BeginScope("Processing payment result for session {SessionId}", session_id);
@@ -304,12 +309,13 @@ namespace EduLab_MVC.Controllers
             {
                 _logger.LogInformation("Processing payment result for session: {SessionId}, success: {Success}", session_id, success);
 
+                bool confirmed = false;
                 if (success && !string.IsNullOrEmpty(session_id))
                 {
-                    await _paymentService.ProcessPaymentSuccessAsync(session_id, cancellationToken);
+                    confirmed = await _paymentService.ProcessPaymentSuccessAsync(session_id, cancellationToken);
                 }
 
-                ViewBag.Success = success;
+                ViewBag.Success = confirmed;
                 ViewBag.SessionId = session_id;
 
                 _logger.LogInformation("Successfully processed payment result for session: {SessionId}", session_id);

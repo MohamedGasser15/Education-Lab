@@ -1,4 +1,4 @@
-@using EduLab_MVC.Models.DTOs.Student
+@using EduLab_Contracts.DTOs.Student
 @model List<StudentDto>
 
 @{
@@ -7,7 +7,7 @@
     var summary = ViewBag.StudentsSummary as StudentsSummaryDto ?? new StudentsSummaryDto();
 }
 
-<link rel="stylesheet" href="~/css/Admin/users.css">
+<link rel="stylesheet" href="~/css/Admin/user.css">
 <style>
     .hidden {
         display: none !important;
@@ -1198,14 +1198,31 @@
                 return;
             }
 
-            container.innerHTML = allNotificationStudents.map(student => `
+            const escapeHtml = (str) => String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+            const safeUrl = (u) => {
+                const s = String(u ?? '').trim();
+                if (s.startsWith('/') || s.startsWith('http://') || s.startsWith('https://')) return escapeHtml(s);
+                return '/images/default-avatar.png';
+            };
+
+            container.innerHTML = allNotificationStudents.map(student => {
+                const safeId = escapeHtml(student.studentId);
+                const safeName = escapeHtml(student.fullName);
+                const safeEmail = escapeHtml(student.email);
+                const safeImg = safeUrl(student.profileImageUrl);
+                return `
                 <div class="student-item flex items-center justify-between p-3 bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700">
                     <div class="flex items-center space-x-3 space-x-reverse">
                         <div class="flex-shrink-0">
                             <div class="relative">
                                 <img class="h-10 w-10 rounded-full object-cover"
-                                     src="${student.profileImageUrl || '/images/default-avatar.png'}"
-                                     alt="${student.fullName}"
+                                     src="${safeImg}"
+                                     alt="${safeName}"
                                      onerror="this.src='/images/default-avatar.png'">
                                 ${student.isSelected ? `
                                     <div class="absolute -top-1 -right-1 w-4 h-4 bg-green-500 rounded-full border-2 border-white dark:border-gray-800"></div>
@@ -1214,23 +1231,24 @@
                         </div>
                         <div class="flex-1 min-w-0">
                             <p class="text-sm font-medium text-gray-900 dark:text-white truncate">
-                                ${student.fullName}
+                                ${safeName}
                             </p>
                             <p class="text-xs text-gray-500 dark:text-gray-400 truncate">
-                                ${student.email}
+                                ${safeEmail}
                             </p>
                         </div>
                     </div>
                     <div class="flex items-center">
                         <input type="checkbox"
                                class="student-checkbox custom-checkbox"
-                               value="${student.studentId}"
+                               value="${safeId}"
                                ${student.isSelected ? 'checked' : ''}
-                               onchange="toggleStudentSelection('${student.studentId}', this.checked)"
+                               onchange="toggleStudentSelection('${safeId}', this.checked)"
                                ${currentNotificationType === 'individual' ? 'disabled' : ''}>
                     </div>
                 </div>
-            `).join('');
+            `;
+            }).join('');
         }
 
         function toggleStudentSelection(studentId, isSelected) {

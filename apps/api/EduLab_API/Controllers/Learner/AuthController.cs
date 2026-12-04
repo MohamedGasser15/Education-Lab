@@ -1,9 +1,10 @@
-using EduLab_Application.Common;
+﻿using EduLab_Application.Common;
 using EduLab_Application.DTOs.Auth;
 using EduLab_Application.DTOs.Token;
 using EduLab_Application.ServiceInterfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using System;
@@ -46,6 +47,7 @@ namespace EduLab_API.Controllers.Customer
         /// Authenticates a user and returns access and refresh tokens.
         /// </summary>
         [HttpPost("Login")]
+        [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("AuthPolicy")]
         [ProducesResponseType(typeof(ApiResponse<LoginResponseDTO>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
@@ -53,9 +55,9 @@ namespace EduLab_API.Controllers.Customer
         {
             try
             {
-                _logger.LogInformation("Login attempt for email: {Email}", model?.Email);
+                _logger.LogInformation("Login attempt");
 
-                if (!ModelState.IsValid)
+                if (model == null || !ModelState.IsValid)
                 {
                     var errors = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList();
                     return BadRequest(ApiResponse<object>.FailResponse("Validation failed", errors));
@@ -72,7 +74,7 @@ namespace EduLab_API.Controllers.Customer
                     return Unauthorized(ApiResponse<object>.FailResponse(response.ErrorMessage));
                 }
 
-                _logger.LogInformation("Login successful for email: {Email}", model.Email);
+                _logger.LogInformation("Login successful");
                 return Ok(ApiResponse<LoginResponseDTO>.SuccessResponse(response, "Login successful"));
             }
             catch (Exception ex)
@@ -90,6 +92,7 @@ namespace EduLab_API.Controllers.Customer
         /// Initiates the forgot password process.
         /// </summary>
         [HttpPost("forgot-password")]
+        [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("AuthPolicy")]
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
@@ -97,9 +100,9 @@ namespace EduLab_API.Controllers.Customer
         {
             try
             {
-                _logger.LogInformation("Forgot password request for email: {Email}", dto?.Email);
+                _logger.LogInformation("Forgot password request");
 
-                if (!ModelState.IsValid)
+                if (dto == null || !ModelState.IsValid)
                 {
                     var errors = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList();
                     return BadRequest(ApiResponse<object>.FailResponse("Validation failed", errors));
@@ -123,6 +126,7 @@ namespace EduLab_API.Controllers.Customer
         /// Verifies the password reset code.
         /// </summary>
         [HttpPost("verify-reset-code")]
+        [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("AuthPolicy")]
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
@@ -130,9 +134,9 @@ namespace EduLab_API.Controllers.Customer
         {
             try
             {
-                _logger.LogInformation("Reset code verification for email: {Email}", dto?.Email);
+                _logger.LogInformation("Reset code verification");
 
-                if (!ModelState.IsValid)
+                if (dto == null || !ModelState.IsValid)
                 {
                     var errors = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList();
                     return BadRequest(ApiResponse<object>.FailResponse("Validation failed", errors));
@@ -156,6 +160,7 @@ namespace EduLab_API.Controllers.Customer
         /// Resets the user's password.
         /// </summary>
         [HttpPost("reset-password")]
+        [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("AuthPolicy")]
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
@@ -163,9 +168,9 @@ namespace EduLab_API.Controllers.Customer
         {
             try
             {
-                _logger.LogInformation("Password reset for email: {Email}", dto?.Email);
+                _logger.LogInformation("Password reset");
 
-                if (!ModelState.IsValid)
+                if (dto == null || !ModelState.IsValid)
                 {
                     var errors = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList();
                     return BadRequest(ApiResponse<object>.FailResponse("Validation failed", errors));
@@ -189,6 +194,7 @@ namespace EduLab_API.Controllers.Customer
         /// Refreshes an access token using a valid refresh token.
         /// </summary>
         [HttpPost("refresh")]
+        [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("AuthPolicy")]
         [ProducesResponseType(typeof(ApiResponse<TokenResponseDTO>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
@@ -286,9 +292,9 @@ namespace EduLab_API.Controllers.Customer
         {
             try
             {
-                _logger.LogInformation("Registration attempt for email: {Email}", model?.Email);
+                _logger.LogInformation("Registration attempt");
 
-                if (!ModelState.IsValid)
+                if (model == null || !ModelState.IsValid)
                 {
                     var errors = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList();
                     return BadRequest(ApiResponse<object>.FailResponse("Validation failed", errors));
@@ -301,7 +307,7 @@ namespace EduLab_API.Controllers.Customer
                     return BadRequest(ApiResponse<object>.FailResponse("Registration failed"));
                 }
 
-                _logger.LogInformation("Registration successful for email: {Email}", model.Email);
+                _logger.LogInformation("Registration successful");
                 return Ok(response);
             }
             catch (Exception ex)
@@ -323,6 +329,7 @@ namespace EduLab_API.Controllers.Customer
         /// Verifies a user's email using a verification code.
         /// </summary>
         [HttpPost("verify-email")]
+        [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("AuthPolicy")]
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
@@ -330,9 +337,9 @@ namespace EduLab_API.Controllers.Customer
         {
             try
             {
-                _logger.LogInformation("Email verification attempt for email: {Email}", dto?.Email);
+                _logger.LogInformation("Email verification attempt");
 
-                if (!ModelState.IsValid)
+                if (dto == null || !ModelState.IsValid)
                 {
                     var errors = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList();
                     return BadRequest(ApiResponse<object>.FailResponse("Validation failed", errors));
@@ -356,6 +363,7 @@ namespace EduLab_API.Controllers.Customer
         /// Sends a verification code to the specified email.
         /// </summary>
         [HttpPost("send-code")]
+        [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("AuthPolicy")]
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
@@ -363,9 +371,9 @@ namespace EduLab_API.Controllers.Customer
         {
             try
             {
-                _logger.LogInformation("Send verification code request for email: {Email}", dto?.Email);
+                _logger.LogInformation("Send verification code request");
 
-                if (!ModelState.IsValid)
+                if (dto == null || !ModelState.IsValid)
                 {
                     var errors = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList();
                     return BadRequest(ApiResponse<object>.FailResponse("Validation failed", errors));
@@ -400,7 +408,7 @@ namespace EduLab_API.Controllers.Customer
         [HttpGet("ExternalLogin")]
         [ProducesResponseType(StatusCodes.Status302Found)]
         [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
-        public IActionResult ExternalLogin([FromQuery] string provider, [FromQuery] string returnUrl = null)
+        public IActionResult ExternalLogin([FromQuery] string provider, [FromQuery] string? returnUrl = null)
         {
             try
             {
@@ -411,7 +419,19 @@ namespace EduLab_API.Controllers.Customer
                     return BadRequest(ApiResponse<object>.FailResponse("Provider is required"));
                 }
 
-                var redirectUrl = Url.Action(nameof(ExternalLoginCallback), "Auth", new { returnUrl }, Request.Scheme);
+                var txId = Microsoft.AspNetCore.WebUtilities.WebEncoders.Base64UrlEncode(
+                    System.Security.Cryptography.RandomNumberGenerator.GetBytes(24));
+                Response.Cookies.Append("edulab_ext_tx", txId, new CookieOptions
+                {
+                    Path = "/",
+                    HttpOnly = true,
+                    IsEssential = true,
+                    SameSite = Request.IsHttps ? SameSiteMode.None : SameSiteMode.Lax,
+                    Secure = Request.IsHttps,
+                    Expires = DateTimeOffset.UtcNow.AddMinutes(10)
+                });
+                var redirectUrl = Url.Action(nameof(ExternalLoginCallback), "Auth", new { returnUrl, tx = txId }, Request.Scheme) ?? string.Empty;
+                _logger.LogInformation("Initiating external login challenge. Provider: {Provider}, CorrelationId: {CorrelationId}", provider, HttpContext.TraceIdentifier);
                 var properties = _externalLoginService.ConfigureExternalAuthProperties(provider, redirectUrl);
                 return Challenge(properties, provider);
             }
@@ -427,31 +447,169 @@ namespace EduLab_API.Controllers.Customer
         /// </summary>
         [HttpGet("ExternalLoginCallback")]
         [ProducesResponseType(StatusCodes.Status302Found)]
-        public async Task<IActionResult> ExternalLoginCallback([FromQuery] string returnUrl = null, [FromQuery] string remoteError = null)
+        public async Task<IActionResult> ExternalLoginCallback(
+            [FromQuery] string? returnUrl = null,
+            [FromQuery] string? remoteError = null,
+            [FromQuery] string? tx = null,
+            [FromServices] Microsoft.Extensions.Caching.Memory.IMemoryCache? memoryCache = null,
+            [FromServices] IConfiguration? configuration = null)
         {
+            var safeReturnUrl = ResolveAllowedReturnUrl(returnUrl, configuration);
+            var errSep = safeReturnUrl.Contains("?") ? "&" : "?";
             try
             {
                 _logger.LogInformation("External login callback received");
 
-                var result = await _externalLoginService.HandleExternalLoginCallbackAsync(remoteError, returnUrl);
-                if (!string.IsNullOrEmpty(remoteError) || result == null || string.IsNullOrEmpty(result.Email))
+                if (!string.IsNullOrEmpty(tx))
                 {
-                    return Redirect($"{returnUrl}?error=external_login_failed");
+                    var cookieTx = Request.Cookies["edulab_ext_tx"];
+                    Response.Cookies.Delete("edulab_ext_tx");
+                    if (string.IsNullOrEmpty(cookieTx) || !System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+                            System.Text.Encoding.UTF8.GetBytes(cookieTx),
+                            System.Text.Encoding.UTF8.GetBytes(tx)))
+                    {
+                        _logger.LogWarning("External login callback rejected due to transaction cookie mismatch");
+                        return Redirect($"{safeReturnUrl}{errSep}error=external_login_failed");
+                    }
                 }
 
-                var separator = returnUrl.Contains("?") ? "&" : "?";
-                var url = $"{returnUrl}{separator}email={Uri.EscapeDataString(result.Email)}&isNewUser={result.IsNewUser.ToString().ToLower()}";
-                if (!string.IsNullOrEmpty(result.Token))
+                var result = await _externalLoginService.HandleExternalLoginCallbackAsync(remoteError ?? string.Empty, safeReturnUrl);
+                if (!string.IsNullOrEmpty(remoteError) || result == null || string.IsNullOrEmpty(result.Email))
                 {
-                    url += $"&token={Uri.EscapeDataString(result.Token)}";
+                    var isCancelled = IsExternalCancellationError(remoteError);
+                    var errorCode = isCancelled ? "external_login_cancelled" : "external_login_failed";
+                    _logger.LogWarning(
+                        "External login callback failed. HasRemoteError: {HasRemoteError}, IsCancelled: {IsCancelled}, ResultNull: {ResultNull}, Reason: {Reason}",
+                        !string.IsNullOrEmpty(remoteError), isCancelled, result == null, result?.Message);
+                    return Redirect($"{safeReturnUrl}{errSep}error={errorCode}");
+                }
+
+                if (result.RequiresTwoFactor)
+                {
+                    return Redirect($"{safeReturnUrl}{errSep}error=two_factor_required");
+                }
+
+                var separator = safeReturnUrl.Contains("?") ? "&" : "?";
+                var url = $"{safeReturnUrl}{separator}email={Uri.EscapeDataString(result.Email)}&isNewUser={result.IsNewUser.ToString().ToLower()}";
+                if (!string.IsNullOrEmpty(result.Token) && memoryCache != null)
+                {
+                    var opaqueCode = Microsoft.AspNetCore.WebUtilities.WebEncoders.Base64UrlEncode(
+                        System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+                    var txBinding = string.IsNullOrEmpty(tx)
+                        ? Microsoft.AspNetCore.WebUtilities.WebEncoders.Base64UrlEncode(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16))
+                        : tx;
+                    memoryCache.Set($"ext_code:{opaqueCode}", new ExternalCodePayload(
+                        result.Email,
+                        result.IsNewUser,
+                        result.Token,
+                        result.RefreshToken,
+                        result.RefreshTokenExpiry,
+                        txBinding), new Microsoft.Extensions.Caching.Memory.MemoryCacheEntryOptions
+                    {
+                        AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(60),
+                        Size = 1
+                    });
+                    url += $"&code={Uri.EscapeDataString(opaqueCode)}&tx={Uri.EscapeDataString(txBinding)}";
                 }
                 return Redirect(url);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error in external login callback");
-                return Redirect($"{returnUrl}?error=external_login_failed");
+                return Redirect($"{safeReturnUrl}{errSep}error=external_login_failed");
             }
+        }
+
+        private static readonly object _extCodeLock = new();
+        private sealed record ExternalCodePayload(string Email, bool IsNewUser, string Token, string? RefreshToken, DateTime RefreshTokenExpiry, string TransactionId);
+        public sealed record ExchangeExternalCodeRequest(string Code, string? TransactionId = null);
+
+        [HttpPost("exchange-external-code")]
+        [AllowAnonymous]
+        [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("AuthPolicy")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        public IActionResult ExchangeExternalCode(
+            [FromBody] ExchangeExternalCodeRequest? request,
+            [FromServices] Microsoft.Extensions.Caching.Memory.IMemoryCache memoryCache)
+        {
+            if (request == null || string.IsNullOrWhiteSpace(request.Code))
+                return BadRequest(ApiResponse<object>.FailResponse("Invalid exchange code"));
+
+            var key = $"ext_code:{request.Code.Trim()}";
+            ExternalCodePayload? payload;
+            lock (_extCodeLock)
+            {
+                if (!memoryCache.TryGetValue(key, out payload) || payload == null)
+                    return BadRequest(ApiResponse<object>.FailResponse("Invalid or expired exchange code"));
+
+                if (!string.IsNullOrEmpty(payload.TransactionId) &&
+                    !string.Equals(payload.TransactionId, request.TransactionId?.Trim(), StringComparison.Ordinal))
+                {
+                    return BadRequest(ApiResponse<object>.FailResponse("Exchange code transaction mismatch"));
+                }
+
+                memoryCache.Remove(key);
+            }
+
+            return Ok(ApiResponse<object>.SuccessResponse(new
+            {
+                email = payload.Email,
+                isNewUser = payload.IsNewUser,
+                token = payload.Token,
+                refreshToken = payload.RefreshToken,
+                refreshTokenExpiry = payload.RefreshTokenExpiry
+            }, "Exchange successful"));
+        }
+
+        private static bool IsExternalCancellationError(string? remoteError)
+        {
+            if (string.IsNullOrWhiteSpace(remoteError))
+                return false;
+
+            return remoteError.Contains("access_denied", StringComparison.OrdinalIgnoreCase)
+                || remoteError.Contains("user_cancelled", StringComparison.OrdinalIgnoreCase)
+                || remoteError.Contains("cancel", StringComparison.OrdinalIgnoreCase)
+                || remoteError.Contains("denied", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string ResolveAllowedReturnUrl(string? returnUrl, IConfiguration? configuration)
+        {
+            const string fallback = "/Learner/Auth/ExternalLoginCallbackFromApi";
+            if (string.IsNullOrWhiteSpace(returnUrl))
+                return fallback;
+
+            if (returnUrl.StartsWith("/", StringComparison.Ordinal) && !returnUrl.StartsWith("//", StringComparison.Ordinal))
+                return returnUrl;
+
+            if (Uri.TryCreate(returnUrl, UriKind.Absolute, out var uri) &&
+                (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+            {
+                var configuredOrigins = configuration?.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
+                var extraOrigins = configuration?.GetSection("AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
+                var mvcPublicUrl = configuration?["AppUrls:MvcPublicUrl"];
+                var allowedHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    "https://edulab.runasp.net",
+                    "http://edulab.runasp.net",
+                    "https://localhost:7204",
+                    "http://localhost:5154",
+                    "https://localhost:7002",
+                    "http://127.0.0.1:5199"
+                };
+                foreach (var o in configuredOrigins.Concat(extraOrigins))
+                {
+                    if (!string.IsNullOrWhiteSpace(o)) allowedHosts.Add(o.TrimEnd('/'));
+                }
+                if (!string.IsNullOrWhiteSpace(mvcPublicUrl))
+                    allowedHosts.Add(mvcPublicUrl.TrimEnd('/'));
+
+                var origin = $"{uri.Scheme}://{uri.Authority}";
+                if (allowedHosts.Contains(origin))
+                    return returnUrl;
+            }
+
+            return fallback;
         }
 
         /// <summary>
@@ -465,9 +623,9 @@ namespace EduLab_API.Controllers.Customer
         {
             try
             {
-                _logger.LogInformation("External login confirmation for email: {Email}", model?.Email);
+                _logger.LogInformation("External login confirmation");
 
-                if (!ModelState.IsValid)
+                if (model == null || !ModelState.IsValid)
                 {
                     var errors = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList();
                     return BadRequest(ApiResponse<object>.FailResponse("Validation failed", errors));
@@ -478,7 +636,7 @@ namespace EduLab_API.Controllers.Customer
                 {
                     return BadRequest(ApiResponse<object>.FailResponse(
                         "External login confirmation failed",
-                        new List<string> { result.Message }
+                        new List<string> { result.Message ?? "External login confirmation failed" }
                     ));
                 }
 
@@ -588,6 +746,61 @@ namespace EduLab_API.Controllers.Customer
                     Detail = "An error occurred while processing Facebook login."
                 });
             }
+        }
+
+        /// <summary>
+        /// Issues a short-lived (60-second), SignalR-scoped token so browser clients
+        /// never need to embed the primary AuthToken in HTML/JavaScript.
+        /// </summary>
+        [HttpPost("signalr-ticket")]
+        [Authorize]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        public IActionResult GetSignalRTicket([FromServices] IConfiguration configuration)
+        {
+            var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                         ?? User.FindFirst("sub")?.Value;
+            if (string.IsNullOrEmpty(userId))
+                return Unauthorized();
+
+            var jwtKey = configuration["Jwt:Key"] ?? configuration["JWT:Key"];
+            if (string.IsNullOrWhiteSpace(jwtKey))
+                return StatusCode(500, new { message = "JWT configuration missing" });
+
+            var issuer = configuration["Jwt:Issuer"] ?? configuration["JWT:Issuer"] ?? "https://edulabapi.runasp.net";
+            var creds = new Microsoft.IdentityModel.Tokens.SigningCredentials(
+                new Microsoft.IdentityModel.Tokens.SymmetricSecurityKey(System.Text.Encoding.UTF8.GetBytes(jwtKey)),
+                Microsoft.IdentityModel.Tokens.SecurityAlgorithms.HmacSha256);
+
+            var claims = new List<System.Security.Claims.Claim>
+            {
+                new(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub, userId),
+                new(System.Security.Claims.ClaimTypes.NameIdentifier, userId),
+                new("purpose", "signalr"),
+                new("hub", "/hubs/support")
+            };
+            foreach (var role in User.FindAll(System.Security.Claims.ClaimTypes.Role).Select(c => c.Value)
+                         .Concat(User.FindAll("role").Select(c => c.Value)).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                claims.Add(new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Role, role));
+            }
+            foreach (var perm in User.Claims.Where(c =>
+                         (string.Equals(c.Type, "ViewSupport", StringComparison.OrdinalIgnoreCase) ||
+                          string.Equals(c.Type, "HandleSupport", StringComparison.OrdinalIgnoreCase)) &&
+                         string.Equals(c.Value, "true", StringComparison.OrdinalIgnoreCase)))
+            {
+                claims.Add(new System.Security.Claims.Claim(perm.Type, "true"));
+            }
+
+            var token = new System.IdentityModel.Tokens.Jwt.JwtSecurityToken(
+                issuer: issuer,
+                audience: "edulab-signalr",
+                claims: claims,
+                expires: DateTime.UtcNow.AddSeconds(60),
+                signingCredentials: creds);
+
+            var ticket = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler().WriteToken(token);
+            return Ok(new { token = ticket });
         }
 
         #endregion

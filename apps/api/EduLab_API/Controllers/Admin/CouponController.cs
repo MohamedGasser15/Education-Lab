@@ -53,7 +53,7 @@ namespace EduLab_API.Controllers.Admin
         /// Retrieves all promotional coupons (Admin)
         /// </summary>
         [HttpGet]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "ViewCoupons")]
         [ProducesResponseType(typeof(List<CouponDto>), StatusCodes.Status200OK)]
         public async Task<ActionResult<List<CouponDto>>> GetAll(CancellationToken cancellationToken = default)
         {
@@ -73,7 +73,7 @@ namespace EduLab_API.Controllers.Admin
         /// Retrieves a coupon by ID (Admin)
         /// </summary>
         [HttpGet("{id:int}")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "ViewCoupons")]
         [ProducesResponseType(typeof(CouponDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<ActionResult<CouponDto>> GetById(int id, CancellationToken cancellationToken = default)
@@ -95,7 +95,7 @@ namespace EduLab_API.Controllers.Admin
         /// Creates a new promotional coupon (Admin)
         /// </summary>
         [HttpPost]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "CreateCoupon")]
         [ProducesResponseType(typeof(CouponDto), StatusCodes.Status201Created)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status409Conflict)]
@@ -126,7 +126,7 @@ namespace EduLab_API.Controllers.Admin
         /// Updates an existing promotional coupon (Admin)
         /// </summary>
         [HttpPut("{id:int}")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "EditCoupon")]
         [ProducesResponseType(typeof(CouponDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -162,7 +162,7 @@ namespace EduLab_API.Controllers.Admin
         /// Deletes a promotional coupon (Admin)
         /// </summary>
         [HttpDelete("{id:int}")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "DeleteCoupon")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken = default)
@@ -184,7 +184,7 @@ namespace EduLab_API.Controllers.Admin
         /// Toggles active status of a coupon (Admin)
         /// </summary>
         [HttpPatch("{id:int}/toggle")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "EditCoupon")]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> ToggleStatus(int id, CancellationToken cancellationToken = default)

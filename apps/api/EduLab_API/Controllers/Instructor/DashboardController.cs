@@ -67,7 +67,7 @@ namespace EduLab_API.Controllers.Instructor
                 return StatusCode(500, new
                 {
                     message = "An error occurred while retrieving dashboard data",
-                    error = ex.Message
+                    error = "Unexpected server error"
                 });
             }
         }
@@ -109,7 +109,7 @@ namespace EduLab_API.Controllers.Instructor
                 return StatusCode(500, new
                 {
                     message = "An error occurred while retrieving revenue data",
-                    error = ex.Message
+                    error = "Unexpected server error"
                 });
             }
         }

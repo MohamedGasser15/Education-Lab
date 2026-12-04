@@ -174,6 +174,17 @@
       <form asp-action="Login" method="post" id="loginForm" class="space-y-6 md:space-y-8">
         @Html.AntiForgeryToken()
         <input type="hidden" name="returnUrl" value="@ViewData["ReturnUrl"]" />
+        <!-- Dynamic External Auth Error Message -->
+        <div id="externalAuthErrorBanner" role="alert" class="hidden mb-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm flex items-center justify-between animate-fade-in">
+            <div class="flex items-center gap-2">
+                <i class="fas fa-exclamation-circle text-red-500"></i>
+                <span id="externalAuthErrorText"></span>
+            </div>
+            <button type="button" class="text-red-500 hover:text-red-700" onclick="hideExternalAuthError()">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+
         <!-- Error Message from TempData -->
         @if (TempData["ErrorMessage"] != null)
         {
@@ -378,44 +389,193 @@
     }
 
     // Social login handlers
-    function loginWithProvider(provider) {
+    let activeExternalAuthCleanup = null;
+    const socialButtonMeta = [
+      { id: 'googleLoginBtn', html: document.getElementById('googleLoginBtn')?.innerHTML },
+      { id: 'facebookLoginBtn', html: document.getElementById('facebookLoginBtn')?.innerHTML },
+      { id: 'microsoftLoginBtn', html: document.getElementById('microsoftLoginBtn')?.innerHTML }
+    ];
+
+    function showExternalAuthError(message) {
+      const banner = document.getElementById('externalAuthErrorBanner');
+      const textEl = document.getElementById('externalAuthErrorText');
+      if (!banner || !textEl) return;
+      textEl.textContent = message || "@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(Localizer["ErrorProcessingLogin"].Value))";
+      banner.classList.remove('hidden');
+    }
+
+    function hideExternalAuthError() {
+      const banner = document.getElementById('externalAuthErrorBanner');
+      if (banner) {
+        banner.classList.add('hidden');
+      }
+    }
+
+    function setSocialButtonsLoading(activeBtn) {
+      socialButtonMeta.forEach(item => {
+        const btn = document.getElementById(item.id);
+        if (!btn) return;
+        btn.disabled = true;
+        btn.classList.add('opacity-60', 'cursor-not-allowed');
+        if (activeBtn && btn === activeBtn) {
+          btn.innerHTML = '<i class="fas fa-spinner fa-spin text-blue-600"></i>';
+        }
+      });
+    }
+
+    function resetSocialButtons() {
+      socialButtonMeta.forEach(item => {
+        const btn = document.getElementById(item.id);
+        if (!btn) return;
+        btn.disabled = false;
+        btn.classList.remove('opacity-60', 'cursor-not-allowed');
+        if (typeof item.html === 'string') {
+          btn.innerHTML = item.html;
+        }
+      });
+    }
+
+    function isSafeSameOriginOrRelativeUrl(targetUrl) {
+      if (!targetUrl || typeof targetUrl !== 'string') return false;
+      if (targetUrl.startsWith('/') && !targetUrl.startsWith('//')) return true;
+      try {
+        const parsed = new URL(targetUrl, window.location.origin);
+        return parsed.origin === window.location.origin;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function loginWithProvider(provider, triggerBtn) {
       clearFormValidationErrors();
-      const returnUrlRaw = '@Url.Action("ExternalLoginCallbackFromApi", "Auth", new { Area = "Learner" }, Context.Request.Scheme)';
-      const returnUrl = encodeURIComponent(returnUrlRaw + (returnUrlRaw.includes('?') ? '&popup=true' : '?popup=true'));
-      const apiUrl = `@Configuration["ApiBaseUrl"]Auth/ExternalLogin?provider=${provider}&returnUrl=${returnUrl}`;
-      
+      hideExternalAuthError();
+
+      if (typeof activeExternalAuthCleanup === 'function') {
+        activeExternalAuthCleanup();
+      }
+
+      const attemptId = Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+      const returnUrlBase = '@Url.Action("ExternalLoginCallbackFromApi", "Auth", new { Area = "Learner" }, Context.Request.Scheme)';
+      const sep = returnUrlBase.includes('?') ? '&' : '?';
+      const popupReturnUrl = encodeURIComponent(`${returnUrlBase}${sep}popup=true&attempt=${encodeURIComponent(attemptId)}`);
+      const fullPageReturnUrl = encodeURIComponent(returnUrlBase);
+      const apiUrl = `@Configuration["ApiBaseUrl"]Auth/ExternalLogin?provider=${encodeURIComponent(provider)}&returnUrl=${popupReturnUrl}`;
+      const fullPageApiUrl = `@Configuration["ApiBaseUrl"]Auth/ExternalLogin?provider=${encodeURIComponent(provider)}&returnUrl=${fullPageReturnUrl}`;
+
+      try {
+        localStorage.removeItem('edulab_auth_event');
+      } catch (e) {}
+
+      setSocialButtonsLoading(triggerBtn);
+
       const width = 500;
       const height = 650;
       const left = window.screenX + (window.outerWidth - width) / 2;
       const top = window.screenY + (window.outerHeight - height) / 2;
-      
+
       const popup = window.open(apiUrl, 'ExternalLogin', `width=${width},height=${height},left=${left},top=${top}`);
-      
-      if (!popup) {
-          alert("@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(Localizer["PopupRequired"].Value))");
-          return;
+
+      if (!popup || popup.closed || typeof popup.closed === 'undefined') {
+        resetSocialButtons();
+        window.location.href = fullPageApiUrl;
+        return;
       }
 
-      let successHandled = false;
-      const messageListener = function(event) {
-          if (event.data && event.data.type === 'auth_success') {
-              successHandled = true;
-              window.removeEventListener('message', messageListener);
-              window.location.href = event.data.url || '/Learner/Dashboard';
-          }
-      };
-      
-      window.addEventListener('message', messageListener);
+      let outcomeHandled = false;
+      let timer = null;
+      let authChannel = null;
 
-      const timer = setInterval(() => {
-          if (popup.closed) {
-              clearInterval(timer);
-              window.removeEventListener('message', messageListener);
-              if (!successHandled) {
-                  window.location.reload();
+      const cleanup = function () {
+        if (timer) {
+          clearInterval(timer);
+          timer = null;
+        }
+        window.removeEventListener('message', messageListener);
+        window.removeEventListener('storage', storageListener);
+        if (authChannel) {
+          try { authChannel.close(); } catch (e) {}
+          authChannel = null;
+        }
+        if (activeExternalAuthCleanup === cleanup) {
+          activeExternalAuthCleanup = null;
+        }
+      };
+      activeExternalAuthCleanup = cleanup;
+
+      const handleAuthEvent = function (payload) {
+        if (!payload || typeof payload !== 'object') return;
+        if (payload.attempt && payload.attempt !== attemptId) return;
+        if (outcomeHandled) return;
+
+        if (payload.type === 'auth_success') {
+          outcomeHandled = true;
+          cleanup();
+          try { localStorage.removeItem('edulab_auth_event'); } catch (e) {}
+          const safeUrl = isSafeSameOriginOrRelativeUrl(payload.url) ? payload.url : '/Learner/Home/Index';
+          window.location.href = safeUrl;
+          return;
+        }
+
+        if (payload.type === 'auth_cancelled') {
+          outcomeHandled = true;
+          cleanup();
+          try { localStorage.removeItem('edulab_auth_event'); } catch (e) {}
+          hideExternalAuthError();
+          resetSocialButtons();
+          return;
+        }
+
+        if (payload.type === 'auth_error') {
+          outcomeHandled = true;
+          cleanup();
+          try { localStorage.removeItem('edulab_auth_event'); } catch (e) {}
+          resetSocialButtons();
+          showExternalAuthError(payload.message);
+        }
+      };
+
+      const messageListener = function (event) {
+        if (event.origin !== window.location.origin) return;
+        handleAuthEvent(event.data);
+      };
+
+      const storageListener = function (event) {
+        if (event.key !== 'edulab_auth_event' || !event.newValue) return;
+        try {
+          handleAuthEvent(JSON.parse(event.newValue));
+        } catch (e) {}
+      };
+
+      if (typeof BroadcastChannel !== 'undefined') {
+        authChannel = new BroadcastChannel('edulab_auth');
+        authChannel.onmessage = function (event) {
+          handleAuthEvent(event.data);
+        };
+      }
+
+      window.addEventListener('message', messageListener);
+      window.addEventListener('storage', storageListener);
+
+      timer = setInterval(() => {
+        if (popup.closed) {
+          clearInterval(timer);
+          timer = null;
+          setTimeout(() => {
+            if (outcomeHandled) return;
+            try {
+              const raw = localStorage.getItem('edulab_auth_event');
+              if (raw) {
+                handleAuthEvent(JSON.parse(raw));
               }
-          }
-      }, 500);
+            } catch (e) {}
+            if (!outcomeHandled) {
+              outcomeHandled = true;
+              cleanup();
+              resetSocialButtons();
+            }
+          }, 150);
+        }
+      }, 400);
     }
 
     // Auto-hide TempData messages after 5 seconds
@@ -446,7 +606,7 @@
         e.preventDefault();
         e.stopPropagation();
         clearFormValidationErrors();
-        loginWithProvider('Google');
+        loginWithProvider('Google', googleBtn);
       });
     }
     if (facebookBtn) {
@@ -454,7 +614,7 @@
         e.preventDefault();
         e.stopPropagation();
         clearFormValidationErrors();
-        loginWithProvider('Facebook');
+        loginWithProvider('Facebook', facebookBtn);
       });
     }
     if (microsoftBtn) {
@@ -462,7 +622,7 @@
         e.preventDefault();
         e.stopPropagation();
         clearFormValidationErrors();
-        loginWithProvider('Microsoft');
+        loginWithProvider('Microsoft', microsoftBtn);
       });
     }
 

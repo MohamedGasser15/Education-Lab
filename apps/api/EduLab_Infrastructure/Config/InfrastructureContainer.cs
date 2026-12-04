@@ -1,8 +1,10 @@
+using EduLab_Application.ServiceInterfaces;
 using EduLab_Domain;
 using EduLab_Domain.Entities;
 using EduLab_Domain.IRepository;
 using EduLab_Infrastructure.DB;
 using EduLab_Infrastructure.Persistence.Repositories;
+using EduLab_Infrastructure.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -56,6 +58,7 @@ namespace EduLab_Infrastructure.Config
             services.AddScoped<IHistoryRepository, HistoryRepository>();
             services.AddScoped<IProfileRepository, ProfileRepository>();
             services.AddScoped<ISessionRepository, SessionRepository>();
+            services.AddScoped<IUserRoleQuery, UserRoleQuery>();
             services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
             services.AddScoped<IInstructorApplicationRepository, InstructorApplicationRepository>();
             services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
@@ -71,6 +74,19 @@ namespace EduLab_Infrastructure.Config
             services.AddScoped<ICourseCertificateRepository, CourseCertificateRepository>();
             services.AddScoped<IReportRepository, ReportRepository>();
             services.AddScoped<ICouponRepository, CouponRepository>();
+            services.AddScoped<ICheckoutLedgerRepository, CheckoutLedgerRepository>();
+
+            // Infrastructure service adapters
+            services.AddScoped<IFileStorageService, FileStorageService>();
+            services.AddScoped<IVideoDurationService, VideoDurationService>();
+            services.AddScoped<IEmailSender, EmailSender>();
+            services.AddScoped<IIpService, IpService>();
+            services.AddScoped<ILinkBuilderService, LinkBuilderService>();
+            services.AddScoped<ICurrentUserService, CurrentUserService>();
+            services.AddScoped<IPushNotificationService, PushNotificationService>();
+            services.AddScoped<ICertificateRenderer, SkiaCertificateRenderer>();
+            services.AddScoped<IPaymentGateway, StripePaymentGateway>();
+            services.AddScoped<IGoogleTokenVerifier, GoogleTokenVerifier>();
 
             return services;
         }

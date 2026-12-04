@@ -1,4 +1,4 @@
-using EduLab_Application.DTOs.Support;
+using EduLab_Contracts.DTOs.Support;
 using System.Threading;
 using System.Threading.Tasks;
 

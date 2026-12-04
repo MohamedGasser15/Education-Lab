@@ -1,5 +1,5 @@
 using EduLab_MVC.Common;
-using EduLab_MVC.Models.DTOs.Category;
+using EduLab_Contracts.DTOs.Category;
 using EduLab_MVC.Models.DTOs.Course;
 using EduLab_MVC.Models.DTOs.CourseProgress;
 using EduLab_MVC.Resources;
@@ -868,7 +868,7 @@ namespace EduLab_MVC.Areas.Learner.Controllers
             {
                 _logger.LogInformation("Loading course details for ID: {CourseId}", id);
 
-                var course = await _courseService.GetCourseByIdAsync(id);
+                var course = await _courseService.GetApprovedCourseByIdAsync(id);
                 if (course == null)
                 {
                     _logger.LogWarning("Course not found for details. ID: {CourseId}", id);
@@ -929,7 +929,7 @@ namespace EduLab_MVC.Areas.Learner.Controllers
                 }
 
                 // Fetch course, enrollment, and progress in parallel
-                var courseTask = _courseService.GetCourseByIdAsync(id);
+                var courseTask = _courseService.GetApprovedCourseByIdAsync(id);
                 var enrollmentTask = _enrollmentService.GetUserCourseEnrollmentAsync(id);
                 var progressSummaryTask = _courseProgressService.GetCourseProgressAsync(id);
 
@@ -984,6 +984,7 @@ namespace EduLab_MVC.Areas.Learner.Controllers
                     }
                 }
                 ViewBag.CertificateCode = certificateCode;
+                ViewBag.LastAccessedLectureId = GetSavedCurrentLectureId(id, allLectureIds);
 
                 return View(course);
             }
@@ -1039,7 +1040,7 @@ namespace EduLab_MVC.Areas.Learner.Controllers
         {
             try
             {
-                var course = await _courseService.GetCourseByIdAsync(courseId);
+                var course = await _courseService.GetApprovedCourseByIdAsync(courseId);
                 if (course == null)
                 {
                     return NotFound(new { success = false, message = _localizer["CourseNotFoundJson"].Value });
@@ -1269,6 +1270,82 @@ namespace EduLab_MVC.Areas.Learner.Controllers
             }
         }
 
+        /// <summary>
+        /// Persists the learner's currently selected lecture for a course after verifying enrollment and lecture ownership.
+        /// </summary>
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SaveCurrentLecture([FromBody] SaveCurrentLectureRequest? request)
+        {
+            if (request == null || request.CourseId <= 0 || request.LectureId <= 0)
+            {
+                return BadRequest(new { success = false, message = "Invalid course or lecture identifier." });
+            }
+
+            var userId = User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrWhiteSpace(userId))
+            {
+                return Unauthorized(new { success = false });
+            }
+
+            var isEnrolled = await _enrollmentService.IsUserEnrolledInCourseAsync(request.CourseId);
+            if (!isEnrolled)
+            {
+                return Forbid();
+            }
+
+            var course = await _courseService.GetApprovedCourseByIdAsync(request.CourseId);
+            if (course == null)
+            {
+                return NotFound(new { success = false });
+            }
+
+            var lectureExistsInCourse = course.Sections?
+                .SelectMany(s => s.Lectures ?? Enumerable.Empty<LectureDTO>())
+                .Any(l => l.Id == request.LectureId) == true;
+
+            if (!lectureExistsInCourse)
+            {
+                return BadRequest(new { success = false, message = "Lecture does not belong to this course." });
+            }
+
+            var storageKey = $"LastLecture:{userId}:{request.CourseId}";
+            _cache.Set(storageKey, request.LectureId, new MemoryCacheEntryOptions
+            {
+                SlidingExpiration = TimeSpan.FromDays(30)
+            });
+
+            if (HttpContext?.Session != null)
+            {
+                HttpContext.Session.SetInt32(storageKey, request.LectureId);
+            }
+
+            return Ok(new { success = true, courseId = request.CourseId, lectureId = request.LectureId });
+        }
+
+        private int? GetSavedCurrentLectureId(int courseId, IReadOnlyCollection<int> validLectureIds)
+        {
+            var userId = User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrWhiteSpace(userId) || validLectureIds.Count == 0)
+                return null;
+
+            var storageKey = $"LastLecture:{userId}:{courseId}";
+            int? savedId = null;
+
+            if (HttpContext?.Session != null)
+            {
+                savedId = HttpContext.Session.GetInt32(storageKey);
+            }
+
+            if (!savedId.HasValue && _cache.TryGetValue<int>(storageKey, out var cachedId))
+            {
+                savedId = cachedId;
+            }
+
+            return savedId.HasValue && validLectureIds.Contains(savedId.Value) ? savedId : null;
+        }
+
         #endregion
 
         #region Private Helper Methods
@@ -1356,6 +1433,68 @@ namespace EduLab_MVC.Areas.Learner.Controllers
             }
         }
 
+        [HttpGet]
+        [Authorize]
+        public async Task<IActionResult> DownloadResource(int resourceId, CancellationToken cancellationToken = default)
+        {
+            var httpClientService = HttpContext.RequestServices.GetRequiredService<IAuthorizedHttpClientService>();
+            var client = httpClientService.CreateClient();
+            var response = await client.GetAsync($"LearnerCourse/resources/{resourceId}/download", HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+                return StatusCode((int)response.StatusCode);
+
+            Response.Headers["Cache-Control"] = "private, no-store";
+            Response.Headers["Pragma"] = "no-cache";
+            var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            var contentType = response.Content.Headers.ContentType?.ToString() ?? "application/octet-stream";
+            var fileName = response.Content.Headers.ContentDisposition?.FileNameStar
+                           ?? response.Content.Headers.ContentDisposition?.FileName?.Trim('"')
+                           ?? $"resource_{resourceId}";
+            return File(stream, contentType, fileName, enableRangeProcessing: true);
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> StreamVideo(int lectureId, CancellationToken cancellationToken = default)
+        {
+            var httpClientService = HttpContext.RequestServices.GetRequiredService<IAuthorizedHttpClientService>();
+            var client = httpClientService.CreateClient();
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"LearnerCourse/lectures/{lectureId}/video");
+            if (Request.Headers.TryGetValue("Range", out var rangeValues))
+            {
+                req.Headers.TryAddWithoutValidation("Range", rangeValues.ToArray());
+            }
+
+            var response = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            if (!response.IsSuccessStatusCode && response.StatusCode != System.Net.HttpStatusCode.PartialContent)
+            {
+                if (response.Content.Headers.ContentRange != null)
+                    Response.Headers["Content-Range"] = response.Content.Headers.ContentRange.ToString();
+                return StatusCode((int)response.StatusCode);
+            }
+
+            Response.StatusCode = (int)response.StatusCode;
+            if (response.Content.Headers.ContentRange != null)
+                Response.Headers["Content-Range"] = response.Content.Headers.ContentRange.ToString();
+            if (response.Content.Headers.ContentLength.HasValue)
+                Response.ContentLength = response.Content.Headers.ContentLength.Value;
+            if (response.Headers.CacheControl != null)
+                Response.Headers["Cache-Control"] = response.Headers.CacheControl.ToString();
+            Response.Headers["Accept-Ranges"] = "bytes";
+
+            var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            var contentType = response.Content.Headers.ContentType?.ToString() ?? "video/mp4";
+            return File(stream, contentType);
+        }
+
         #endregion
+    }
+
+    /// <summary>
+    /// Request payload for persisting the currently active lecture in the learner course player.
+    /// </summary>
+    public sealed class SaveCurrentLectureRequest
+    {
+        public int CourseId { get; set; }
+        public int LectureId { get; set; }
     }
 }

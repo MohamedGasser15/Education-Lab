@@ -13,7 +13,7 @@ namespace EduLab_Application.Common.Constants
         public const string InstructorPending = "InstructorPending";
         public const string Student = "Student";
         public const string Support = "Support";
-        public const string Moderator = "Moderator ";
+        public const string Moderator = "Moderator";
         public const string EduLabInstructorId = "edulab-instructor";
 
         public static readonly string[] ProtectedRoles =

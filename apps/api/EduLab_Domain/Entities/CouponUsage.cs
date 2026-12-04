@@ -31,5 +31,7 @@ namespace EduLab_Domain.Entities
 
         [MaxLength(100)]
         public string? PaymentIntentId { get; set; }
+
+        public int? CheckoutTransactionId { get; set; }
     }
 }

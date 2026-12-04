@@ -1,5 +1,5 @@
 using EduLab_Application.DTOs.Notification;
-using EduLab_Application.DTOs.Student;
+using EduLab_Contracts.DTOs.Student;
 
 namespace EduLab_Application.ServiceInterfaces
 {
@@ -33,7 +33,7 @@ namespace EduLab_Application.ServiceInterfaces
         /// <param name="instructorId">Unique identifier of the instructor</param>
         /// <param name="selectedStudentIds">Optional list of already selected student IDs</param>
         /// <returns>List of student notification DTOs</returns>
-        Task<List<StudentNotificationDto>> GetInstructorStudentsForNotificationAsync(string instructorId, List<string> selectedStudentIds = null);
+        Task<List<StudentNotificationDto>> GetInstructorStudentsForNotificationAsync(string instructorId, List<string>? selectedStudentIds = null);
 
         /// <summary>
         /// Retrieves a summary for the instructor notification form
@@ -41,7 +41,7 @@ namespace EduLab_Application.ServiceInterfaces
         /// <param name="instructorId">Unique identifier of the instructor</param>
         /// <param name="selectedStudentIds">Optional list of already selected student IDs</param>
         /// <returns>Instructor notification summary DTO</returns>
-        Task<InstructorNotificationSummaryDto> GetInstructorNotificationSummaryAsync(string instructorId, List<string> selectedStudentIds = null);
+        Task<InstructorNotificationSummaryDto> GetInstructorNotificationSummaryAsync(string instructorId, List<string>? selectedStudentIds = null);
 
         /// <summary>
         /// Sends notifications and/or emails to users matching a target audience

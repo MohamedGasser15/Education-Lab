@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:mobile/core/extensions/localization_ext.dart';
 import 'package:mobile/core/services/api_client.dart';
 import 'package:mobile/core/theme/app_colors.dart';
@@ -8,7 +9,6 @@ import 'package:mobile/core/utils/app_responsive.dart';
 import 'package:mobile/core/utils/app_snackbar.dart';
 import 'package:mobile/core/widgets/app_button.dart';
 import 'package:mobile/core/widgets/app_loading_spinner.dart';
-import 'package:mobile/core/widgets/app_network_image.dart';
 import 'package:mobile/core/widgets/skeleton/skeleton.dart';
 import 'package:mobile/features/profile/data/models/security_models.dart';
 import 'package:mobile/features/profile/presentation/providers/security_provider.dart';
@@ -163,9 +163,7 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
         : AppColors.textSecondary;
     final borderColor = isDark ? AppColors.darkBorder : AppColors.border;
 
-    final qrUrl = setup?.qrCodeUrl.isNotEmpty == true
-        ? 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${Uri.encodeComponent(setup!.qrCodeUrl)}'
-        : '';
+    final otpAuthUri = setup?.qrCodeUrl ?? '';
 
     return showModalBottomSheet<String>(
       context: context,
@@ -263,8 +261,8 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
 
                     const SizedBox(height: 20),
 
-                    // 1. QR Code Display Card
-                    if (qrUrl.isNotEmpty) ...[
+                    // 1. QR Code Display Card (rendered locally without transmitting TOTP secret)
+                    if (otpAuthUri.isNotEmpty) ...[
                       Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
@@ -279,31 +277,18 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
                             ),
                           ],
                         ),
-                        child: AppNetworkImage(
-                          url: qrUrl,
-                          width: 170,
-                          height: 170,
-                          fit: BoxFit.contain,
-                          placeholder: const SizedBox(
-                            width: 170,
-                            height: 170,
-                            child: Center(
-                              child: AppLoadingSpinner(
-                                size: 28,
-                                color: AppColors.primary,
-                              ),
-                            ),
+                        child: QrImageView(
+                          data: otpAuthUri,
+                          version: QrVersions.auto,
+                          size: 170,
+                          backgroundColor: Colors.white,
+                          eyeStyle: const QrEyeStyle(
+                            eyeShape: QrEyeShape.square,
+                            color: Colors.black,
                           ),
-                          errorWidget: const SizedBox(
-                            width: 170,
-                            height: 170,
-                            child: Center(
-                              child: Icon(
-                                Icons.broken_image_rounded,
-                                size: 40,
-                                color: Colors.grey,
-                              ),
-                            ),
+                          dataModuleStyle: const QrDataModuleStyle(
+                            dataModuleShape: QrDataModuleShape.square,
+                            color: Colors.black,
                           ),
                         ),
                       ),

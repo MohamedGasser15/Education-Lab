@@ -60,8 +60,26 @@ public class UserControllerTests
     }
 
     [Fact]
+    public async Task GetAllUsers_WithPagination_UsesSqlPageMethod_AndRejectsInvalidBounds()
+    {
+        SetUser("admin-1");
+        _currentUserService.Setup(x => x.GetUserIdAsync()).ReturnsAsync("admin-1");
+        var pageUsers = new List<UserDTO> { new() { Id = "u2", FullName = "User 2", Email = "u2@test.com" } };
+        _userService.Setup(x => x.GetUsersPageWithRolesAsync(2, 100, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(pageUsers);
+
+        var ok = Assert.IsType<OkObjectResult>(await _controller.GetAllUsers(page: 2, pageSize: 500));
+        Assert.Equal(pageUsers, ok.Value);
+        _userService.Verify(x => x.GetUsersPageWithRolesAsync(2, 100, It.IsAny<CancellationToken>()), Times.Once);
+        _userService.Verify(x => x.GetAllUsersWithRolesAsync(), Times.Never);
+
+        Assert.IsType<BadRequestObjectResult>(await _controller.GetAllUsers(page: 0, pageSize: 20));
+    }
+
+    [Fact]
     public async Task GetById_WhenUserNotFound_ReturnsNotFound()
     {
+        SetUser("admin-1", ("ViewUsers", "true"));
         _userService.Setup(x => x.GetUserByIdAsync("missing")).ReturnsAsync((UserInfoDTO?)null);
 
         var result = await _controller.GetById("missing");
@@ -72,6 +90,7 @@ public class UserControllerTests
     [Fact]
     public async Task GetById_ReturnsOkWithUser()
     {
+        SetUser("u1");
         var user = new UserInfoDTO { Id = "u1", FullName = "Ahmed", Email = "ahmed@test.com", Role = "Student" };
         _userService.Setup(x => x.GetUserByIdAsync("u1")).ReturnsAsync(user);
 

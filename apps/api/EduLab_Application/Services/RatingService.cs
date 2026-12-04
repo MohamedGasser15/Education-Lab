@@ -305,17 +305,11 @@ namespace EduLab_Application.Services
                 _logger.LogDebug("Starting {OperationName} for Course: {CourseId}, Page: {Page}, PageSize: {PageSize}",
                     operationName, courseId, page, pageSize);
 
-                var ratings = await _ratingRepository.GetCourseRatingsAsync(
-                    courseId,
-                    includeProperties: "User",
-                    orderBy: q => q.OrderByDescending(r => r.CreatedAt),
-                    cancellationToken: cancellationToken);
+                if (page < 1 || pageSize < 1 || pageSize > 100 || (long)(page - 1) * pageSize > int.MaxValue)
+                    throw new ArgumentOutOfRangeException(nameof(page), "Invalid rating page or page size");
 
-                // Apply pagination
-                var paginatedRatings = ratings
-                    .Skip((page - 1) * pageSize)
-                    .Take(pageSize)
-                    .ToList();
+                var paginatedRatings = await _ratingRepository.GetCourseRatingsPageAsync(
+                    courseId, (page - 1) * pageSize, pageSize, cancellationToken);
 
                 _logger.LogDebug("Retrieved {Count} ratings for Course: {CourseId}", paginatedRatings.Count, courseId);
 

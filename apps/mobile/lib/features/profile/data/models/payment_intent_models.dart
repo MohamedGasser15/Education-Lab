@@ -41,6 +41,10 @@ class PaymentResponseModel {
   final double amount;
   final String? currency;
   final DateTime? createdAt;
+  final String? checkoutUrl;
+  final String? sessionId;
+  final String? checkoutReferenceId;
+  final String? status;
 
   const PaymentResponseModel({
     required this.success,
@@ -50,6 +54,10 @@ class PaymentResponseModel {
     this.amount = 0.0,
     this.currency,
     this.createdAt,
+    this.checkoutUrl,
+    this.sessionId,
+    this.checkoutReferenceId,
+    this.status,
   });
 
   factory PaymentResponseModel.fromJson(Map<String, dynamic> json) {
@@ -71,6 +79,13 @@ class PaymentResponseModel {
       amount: (json['amount'] as num?)?.toDouble() ?? 0.0,
       currency: json['currency']?.toString(),
       createdAt: parsedDate,
+      checkoutUrl:
+          json['checkoutUrl']?.toString() ?? json['CheckoutUrl']?.toString(),
+      sessionId: json['sessionId']?.toString() ?? json['SessionId']?.toString(),
+      checkoutReferenceId:
+          json['checkoutReferenceId']?.toString() ??
+          json['CheckoutReferenceId']?.toString(),
+      status: json['status']?.toString() ?? json['Status']?.toString(),
     );
   }
 }

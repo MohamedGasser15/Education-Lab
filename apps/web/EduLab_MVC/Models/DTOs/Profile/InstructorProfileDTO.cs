@@ -1,3 +1,4 @@
+using EduLab_Contracts.DTOs.Profile;
 using EduLab_MVC.Models.DTOs.Course;
 using System;
 using System.Collections.Generic;

@@ -112,16 +112,28 @@ namespace EduLab_API.Controllers.Learner
         /// <response code="404">If the certificate or its file was not found</response>
         /// <response code="500">If there was an internal server error</response>
         [HttpGet("download/{code}")]
-        [AllowAnonymous]
-        public async Task<ActionResult> Download(string code, CancellationToken cancellationToken = default)
+        [Authorize]
+        public async Task<ActionResult> Download(
+            string code,
+            [FromServices] EduLab_Infrastructure.DB.ApplicationDbContext db,
+            CancellationToken cancellationToken = default)
         {
             try
             {
-                var certificate = await _certificateService.GetByCodeAsync(code, cancellationToken);
-                if (certificate == null)
-                {
+                var userId = await _currentUserService.GetUserIdAsync();
+                if (string.IsNullOrEmpty(userId))
+                    return Unauthorized();
+
+                var certRecord = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(
+                    Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.Include(db.CourseCertificates, c => c.Enrollment),
+                    c => c.CertificateCode == code, cancellationToken);
+                if (certRecord == null)
                     return NotFound(new { Message = "Certificate not found or code is invalid." });
-                }
+
+                var isOwnerOrAdmin = User.IsInRole(EduLab_Application.Common.Constants.SD.Admin)
+                    || string.Equals(certRecord.Enrollment?.UserId, userId, StringComparison.Ordinal);
+                if (!isOwnerOrAdmin)
+                    return Forbid();
 
                 var filePath = _certificateService.GetCertificateFilePath(code);
                 if (!System.IO.File.Exists(filePath))
@@ -129,8 +141,9 @@ namespace EduLab_API.Controllers.Learner
                     return NotFound(new { Message = "Certificate file not found." });
                 }
 
-                var bytes = await System.IO.File.ReadAllBytesAsync(filePath, cancellationToken);
-                return File(bytes, "image/png", $"EduLab_Certificate_{code}.png");
+                Response.Headers["Cache-Control"] = "private, no-store";
+                Response.Headers["Pragma"] = "no-cache";
+                return PhysicalFile(filePath, "image/png", $"EduLab_Certificate_{code}.png");
             }
             catch (Exception ex)
             {

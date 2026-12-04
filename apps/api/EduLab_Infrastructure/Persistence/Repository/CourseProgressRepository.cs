@@ -326,6 +326,25 @@ namespace EduLab_Infrastructure.Persistence.Repositories
             }
         }
 
+        /// <summary>
+        /// Retrieves completed lecture counts grouped by enrollment ID in a single batched query
+        /// </summary>
+        public async Task<Dictionary<int, int>> GetCompletedCountsByEnrollmentsAsync(
+            IEnumerable<int> enrollmentIds,
+            CancellationToken cancellationToken = default)
+        {
+            var ids = enrollmentIds.Distinct().ToList();
+            if (ids.Count == 0)
+                return new Dictionary<int, int>();
+
+            return await _context.CourseProgresses
+                .AsNoTracking()
+                .Where(p => ids.Contains(p.EnrollmentId) && p.IsCompleted)
+                .GroupBy(p => p.EnrollmentId)
+                .Select(g => new { EnrollmentId = g.Key, CompletedCount = g.Count() })
+                .ToDictionaryAsync(x => x.EnrollmentId, x => x.CompletedCount, cancellationToken);
+        }
+
         #endregion
     }
 }

@@ -26,16 +26,33 @@ namespace EduLab_Infrastructure.DB
         /// <returns>A task representing the asynchronous operation.</returns>
         public static async Task InitializeAsync(ApplicationDbContext db,
                                               UserManager<ApplicationUser> userManager,
-                                              RoleManager<ApplicationRole> roleManager)
+                                              RoleManager<ApplicationRole> roleManager,
+                                              bool applyMigrations = true,
+                                              bool seedDemoData = true)
         {
-            if (db.Database.GetPendingMigrations().Any())
+            if (applyMigrations)
             {
-                await db.Database.MigrateAsync();
+                if (db.Database.IsRelational())
+                {
+                    if (db.Database.GetPendingMigrations().Any())
+                    {
+                        await db.Database.MigrateAsync();
+                    }
+                }
+                else
+                {
+                    await db.Database.EnsureCreatedAsync();
+                }
             }
 
             await SeedRolesAsync(roleManager);
 
             await SeedOperationKeysAsync(db);
+
+            if (!seedDemoData)
+            {
+                return;
+            }
 
             var (adminUser, instructorUser, studentUser) = await SeedUsersAsync(userManager);
 
@@ -100,7 +117,7 @@ namespace EduLab_Infrastructure.DB
                 Title = "مدير المنصة",
                 Location = "القاهرة، مصر",
                 About = "مسؤول عن إدارة المنصة ومراقبة المحتوى",
-                ProfileImageUrl = "/images/users/admin.jpg",
+                ProfileImageUrl = null,
                 GitHubUrl = "https://github.com/admin",
                 LinkedInUrl = "https://linkedin.com/in/admin",
                 TwitterUrl = "https://twitter.com/admin",
@@ -171,7 +188,7 @@ namespace EduLab_Infrastructure.DB
                 Title = "مدرب برمجة",
                 Location = "الإسكندرية، مصر",
                 About = "أعمل في تطوير البرمجيات ولدي خبرة 5 سنوات",
-                ProfileImageUrl = "/images/users/instructor.jpg",
+                ProfileImageUrl = null,
                 GitHubUrl = "https://github.com/instructor",
                 LinkedInUrl = "https://linkedin.com/in/instructor",
                 TwitterUrl = "https://twitter.com/instructor",
@@ -193,7 +210,7 @@ namespace EduLab_Infrastructure.DB
                 Title = "طالب",
                 Location = "القاهرة، مصر",
                 About = "أحب تعلم البرمجة وتطوير الويب",
-                ProfileImageUrl = "/images/users/student.jpg",
+                ProfileImageUrl = null,
                 GitHubUrl = "https://github.com/student",
                 LinkedInUrl = "https://linkedin.com/in/student",
                 TwitterUrl = "https://twitter.com/student",
@@ -304,7 +321,7 @@ namespace EduLab_Infrastructure.DB
                     ShortDescription = "تعلم C# بسهولة",
                     Price = 199.99m,
                     Discount = 149.99m,
-                    ThumbnailUrl = "/images/courses/csharp.jpg",
+                    ThumbnailUrl = "/Images/Courses/Default.png",
                     CreatedAt = DateTime.Now,
                     InstructorId = instructor.Id,
                     CategoryId = categories.First(c => c.Category_Name == "برمجة").Category_Id,
@@ -324,7 +341,7 @@ namespace EduLab_Infrastructure.DB
                     Description = "دورة متكاملة لتعلم بناء تطبيقات الويب باستخدام ASP.NET Core",
                     ShortDescription = "تطوير الويب باستخدام ASP.NET Core",
                     Price = 299.99m,
-                    ThumbnailUrl = "/images/courses/aspnet.jpg",
+                    ThumbnailUrl = "/Images/Courses/Default.png",
                     CreatedAt = DateTime.Now,
                     InstructorId = instructor.Id,
                     CategoryId = categories.First(c => c.Category_Name == "برمجة").Category_Id,
@@ -374,7 +391,7 @@ namespace EduLab_Infrastructure.DB
                             Duration = 15,
                             Order = 1,
                             IsFreePreview = true,
-                            SectionId = section1.Id
+                            Section = section1
                         },
                         new Lecture
                         {
@@ -384,7 +401,7 @@ namespace EduLab_Infrastructure.DB
                             Duration = 20,
                             Order = 2,
                             IsFreePreview = true,
-                            SectionId = section1.Id
+                            Section = section1
                         }
                     });
 
@@ -406,7 +423,7 @@ namespace EduLab_Infrastructure.DB
                             Duration = 25,
                             Order = 1,
                             IsFreePreview = false,
-                            SectionId = section2.Id
+                            Section = section2
                         }
                     });
                 }
@@ -428,7 +445,7 @@ namespace EduLab_Infrastructure.DB
                         Duration = 15,
                         Order = 1,
                         IsFreePreview = true,
-                        SectionId = section1.Id
+                        Section = section1
                     });
                 }
             }
@@ -440,7 +457,7 @@ namespace EduLab_Infrastructure.DB
 
         private static void SeedEnrollmentsAndCertificates(ApplicationDbContext db, List<Course> courses, ApplicationUser student)
         {
-            if (db.Enrollments.Any()) return;
+            if (db.Enrollments.Any() || courses.Count < 2) return;
 
             var enrollments = new List<Enrollment>
             {
@@ -512,7 +529,7 @@ namespace EduLab_Infrastructure.DB
 
         private static void SeedPayments(ApplicationDbContext db, List<Course> courses, ApplicationUser student)
         {
-            if (db.Payments.Any()) return;
+            if (db.Payments.Any() || courses.Count < 2) return;
 
             var payments = new List<Payment>
             {
@@ -523,7 +540,8 @@ namespace EduLab_Infrastructure.DB
                     Amount = courses[0].Discount ?? courses[0].Price,
                     PaymentMethod = "بطاقة ائتمانية",
                     Status = "مكتمل",
-                    PaidAt = DateTime.Now.AddDays(-11)
+                    PaidAt = DateTime.Now.AddDays(-11),
+                    StripeSessionId = "seed_session_1"
                 },
                 new Payment
                 {
@@ -532,7 +550,8 @@ namespace EduLab_Infrastructure.DB
                     Amount = courses[1].Price,
                     PaymentMethod = "PayPal",
                     Status = "مكتمل",
-                    PaidAt = DateTime.Now.AddDays(-6)
+                    PaidAt = DateTime.Now.AddDays(-6),
+                    StripeSessionId = "seed_session_2"
                 }
             };
 

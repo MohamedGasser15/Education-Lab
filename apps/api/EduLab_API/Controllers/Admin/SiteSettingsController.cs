@@ -58,7 +58,7 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error getting site settings");
-                return StatusCode(500, new { message = "An error occurred", error = ex.Message });
+                return StatusCode(500, new { message = "An error occurred", error = "Unexpected server error" });
             }
         }
 
@@ -72,6 +72,7 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="400">If the settings data is invalid</response>
         /// <response code="500">If an error occurs while updating the settings</response>
         [HttpPut]
+        [Authorize(Policy = "EditSiteSettings")]
         public async Task<IActionResult> UpdateSettings([FromBody] SiteSettingsDTO dto, CancellationToken cancellationToken = default)
         {
             try
@@ -93,7 +94,7 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error updating site settings");
-                return StatusCode(500, new { message = "An error occurred", error = ex.Message });
+                return StatusCode(500, new { message = "An error occurred", error = "Unexpected server error" });
             }
         }
     }

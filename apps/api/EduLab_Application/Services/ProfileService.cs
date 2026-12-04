@@ -1,4 +1,5 @@
-﻿using AutoMapper;
+using EduLab_Contracts.DTOs.Profile;
+using AutoMapper;
 using EduLab_Application.ServiceInterfaces;
 using EduLab_Domain.Entities;
 using EduLab_Domain.IRepository;
@@ -150,7 +151,12 @@ namespace EduLab_Application.Services
                     AccessFailedCount = user.AccessFailedCount,
                     ProfileImageUrl = user.ProfileImageUrl,
                     CreatedAt = user.CreatedAt,
-                    Subjects = user.Subjects
+                    Subjects = user.Subjects,
+                    IsBanned = user.IsBanned,
+                    DeviceToken = user.DeviceToken,
+                    PreferredLanguage = user.PreferredLanguage,
+                    PostalCode = user.PostalCode,
+                    Role = user.Role
                 };
 
                 var success = await _profileRepository.UpdateUserProfileAsync(updatedUser, cancellationToken);
@@ -187,6 +193,15 @@ namespace EduLab_Application.Services
                     throw new ArgumentException("لم يتم تحميل صورة");
                 }
 
+                // Validate image extension, magic bytes, and size
+                using var buffer = new MemoryStream();
+                await profileImageDto.ImageFile.CopyToAsync(buffer, cancellationToken);
+                var imageBytes = buffer.ToArray();
+                var ext = Common.FileValidationHelper.ValidateAndGetExtension(
+                    profileImageDto.ImageFile,
+                    Common.UploadFileCategory.Image,
+                    imageBytes.AsSpan(0, Math.Min(imageBytes.Length, 16)));
+
                 // Create uploads directory if it doesn't exist
                 var uploadsFolder = Path.Combine(_webHostEnvironment.WebRootPath, "Images", "profiles");
                 if (!Directory.Exists(uploadsFolder))
@@ -195,15 +210,11 @@ namespace EduLab_Application.Services
                     _logger.LogDebug("Created uploads directory: {UploadsFolder}", uploadsFolder);
                 }
 
-                // Generate unique file name
-                var uniqueFileName = $"{Guid.NewGuid()}_{profileImageDto.ImageFile.FileName}";
+                // Generate safe GUID-only file name
+                var uniqueFileName = $"{Guid.NewGuid()}{ext}";
                 var filePath = Path.Combine(uploadsFolder, uniqueFileName);
 
-                // Save the file
-                using (var stream = new FileStream(filePath, FileMode.Create))
-                {
-                    await profileImageDto.ImageFile.CopyToAsync(stream, cancellationToken);
-                }
+                await File.WriteAllBytesAsync(filePath, imageBytes, cancellationToken);
 
                 // Create image URL
                 var imageUrl = $"/Images/profiles/{uniqueFileName}";
@@ -404,7 +415,12 @@ namespace EduLab_Application.Services
                     AccessFailedCount = user.AccessFailedCount,
                     ProfileImageUrl = user.ProfileImageUrl,
                     CreatedAt = user.CreatedAt,
-                    Certificates = user.Certificates
+                    Certificates = user.Certificates,
+                    IsBanned = user.IsBanned,
+                    DeviceToken = user.DeviceToken,
+                    PreferredLanguage = user.PreferredLanguage,
+                    PostalCode = user.PostalCode,
+                    Role = user.Role
                 };
 
                 var success = await _profileRepository.UpdateInstructorProfileAsync(updatedUser, cancellationToken);
@@ -441,6 +457,15 @@ namespace EduLab_Application.Services
                     throw new ArgumentException("لم يتم تحميل صورة");
                 }
 
+                // Validate image extension, magic bytes, and size
+                using var buffer = new MemoryStream();
+                await profileImageDto.ImageFile.CopyToAsync(buffer, cancellationToken);
+                var imageBytes = buffer.ToArray();
+                var ext = Common.FileValidationHelper.ValidateAndGetExtension(
+                    profileImageDto.ImageFile,
+                    Common.UploadFileCategory.Image,
+                    imageBytes.AsSpan(0, Math.Min(imageBytes.Length, 16)));
+
                 // Create uploads directory if it doesn't exist
                 var uploadsFolder = Path.Combine(_webHostEnvironment.WebRootPath, "Images", "instructor_profiles");
                 if (!Directory.Exists(uploadsFolder))
@@ -449,15 +474,11 @@ namespace EduLab_Application.Services
                     _logger.LogDebug("Created uploads directory: {UploadsFolder}", uploadsFolder);
                 }
 
-                // Generate unique file name
-                var uniqueFileName = $"{Guid.NewGuid()}_{profileImageDto.ImageFile.FileName}";
+                // Generate safe GUID-only file name
+                var uniqueFileName = $"{Guid.NewGuid()}{ext}";
                 var filePath = Path.Combine(uploadsFolder, uniqueFileName);
 
-                // Save the file
-                using (var stream = new FileStream(filePath, FileMode.Create))
-                {
-                    await profileImageDto.ImageFile.CopyToAsync(stream, cancellationToken);
-                }
+                await File.WriteAllBytesAsync(filePath, imageBytes, cancellationToken);
 
                 // Create image URL
                 var imageUrl = $"/Images/instructor_profiles/{uniqueFileName}";

@@ -1,5 +1,5 @@
 using EduLab_API.Controllers.Learner;
-using EduLab_Application.DTOs.Cart;
+using EduLab_Contracts.DTOs.Cart;
 using EduLab_Application.ServiceInterfaces;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -154,5 +154,23 @@ public class LearnerCartControllerTests
 
         Assert.IsType<UnauthorizedResult>(result);
         _service.Verify(x => x.MigrateGuestCartToUserAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GuestCart_AddRemoveAndClear_WithoutUser_SucceedsViaGuestServicePath()
+    {
+        SetUser(null);
+        var cart = new CartDto { Id = 10 };
+        _service.Setup(x => x.AddItemToCartAsync(null!, It.IsAny<AddToCartRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(cart);
+        _service.Setup(x => x.RemoveItemFromCartAsync(null!, 3, It.IsAny<CancellationToken>())).ReturnsAsync(cart);
+        _service.Setup(x => x.ClearCartAsync(null!, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+
+        var addResult = await _controller.AddItemToCart(new AddToCartRequest { CourseId = 5 });
+        var removeResult = await _controller.RemoveItemFromCart(3);
+        var clearResult = await _controller.ClearCart();
+
+        Assert.IsType<OkObjectResult>(addResult.Result);
+        Assert.IsType<OkObjectResult>(removeResult.Result);
+        Assert.IsType<NoContentResult>(clearResult);
     }
 }

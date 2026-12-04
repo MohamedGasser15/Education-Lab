@@ -7,8 +7,19 @@ class SoundService {
   static final SoundService _instance = SoundService._internal();
   factory SoundService() => _instance;
 
+  AudioPlayer? _player;
+
   SoundService._internal() {
     _initAudioContext();
+  }
+
+  AudioPlayer _getOrCreatePlayer() {
+    final existing = _player;
+    if (existing != null) return existing;
+    final created = AudioPlayer();
+    created.setReleaseMode(ReleaseMode.stop);
+    _player = created;
+    return created;
   }
 
   void _initAudioContext() {
@@ -38,8 +49,8 @@ class SoundService {
   /// Play payment or task success sound (success.mp3)
   Future<void> playSuccess() async {
     try {
-      final player = AudioPlayer();
-      player.setReleaseMode(ReleaseMode.release);
+      final player = _getOrCreatePlayer();
+      await player.stop();
       await player.play(
         AssetSource(AppAssets.soundSuccessRelative),
         volume: 1.0,
@@ -52,9 +63,9 @@ class SoundService {
       try {
         final byteData = await rootBundle.load(AppAssets.soundSuccess);
         final bytes = byteData.buffer.asUint8List();
-        final fallbackPlayer = AudioPlayer();
-        fallbackPlayer.setReleaseMode(ReleaseMode.release);
-        await fallbackPlayer.play(
+        final player = _getOrCreatePlayer();
+        await player.stop();
+        await player.play(
           BytesSource(bytes, mimeType: 'audio/mp3'),
           volume: 1.0,
         );
@@ -68,8 +79,8 @@ class SoundService {
   /// Play payment or operation failure sound (failed.mp3)
   Future<void> playFailed() async {
     try {
-      final player = AudioPlayer();
-      player.setReleaseMode(ReleaseMode.release);
+      final player = _getOrCreatePlayer();
+      await player.stop();
       await player.play(
         AssetSource(AppAssets.soundFailedRelative),
         volume: 1.0,
@@ -82,9 +93,9 @@ class SoundService {
       try {
         final byteData = await rootBundle.load(AppAssets.soundFailed);
         final bytes = byteData.buffer.asUint8List();
-        final fallbackPlayer = AudioPlayer();
-        fallbackPlayer.setReleaseMode(ReleaseMode.release);
-        await fallbackPlayer.play(
+        final player = _getOrCreatePlayer();
+        await player.stop();
+        await player.play(
           BytesSource(bytes, mimeType: 'audio/mp3'),
           volume: 1.0,
         );
@@ -95,5 +106,8 @@ class SoundService {
     }
   }
 
-  void dispose() {}
+  void dispose() {
+    _player?.dispose();
+    _player = null;
+  }
 }

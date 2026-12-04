@@ -39,13 +39,13 @@ public class FakeRepository<T> : IRepository<T> where T : class
         return Task.FromResult(query.ToList());
     }
 
-    public Task<T> GetAsync(
+    public Task<T?> GetAsync(
         Expression<Func<T, bool>> filter,
         string? includeProperties = null,
         bool isTracking = false,
         CancellationToken cancellationToken = default)
     {
-        return Task.FromResult(Items.AsQueryable().FirstOrDefault(filter)!);
+        return Task.FromResult(Items.AsQueryable().FirstOrDefault(filter));
     }
 
     public Task<bool> AnyAsync(Expression<Func<T, bool>> predicate, CancellationToken cancellationToken = default)
@@ -57,6 +57,34 @@ public class FakeRepository<T> : IRepository<T> where T : class
         if (filter != null)
             query = query.Where(filter);
         return Task.FromResult(query.Count());
+    }
+
+    public virtual Task<List<TResult>> QueryAsync<TResult>(
+        Func<IQueryable<T>, IQueryable<TResult>> queryBuilder,
+        bool isTracking = false,
+        CancellationToken cancellationToken = default)
+        => Task.FromResult(queryBuilder(Items.AsQueryable()).ToList());
+
+    public Task<decimal> SumAsync(
+        Expression<Func<T, decimal>> selector,
+        Expression<Func<T, bool>>? filter = null,
+        CancellationToken cancellationToken = default)
+    {
+        IQueryable<T> query = Items.AsQueryable();
+        if (filter != null)
+            query = query.Where(filter);
+        return Task.FromResult(query.Sum(selector));
+    }
+
+    public Task<int> DistinctCountAsync<TKey>(
+        Expression<Func<T, TKey>> selector,
+        Expression<Func<T, bool>>? filter = null,
+        CancellationToken cancellationToken = default)
+    {
+        IQueryable<T> query = Items.AsQueryable();
+        if (filter != null)
+            query = query.Where(filter);
+        return Task.FromResult(query.Select(selector).Distinct().Count());
     }
 
     public Task CreateAsync(T entity, CancellationToken cancellationToken = default)

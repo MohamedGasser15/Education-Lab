@@ -1,5 +1,5 @@
 using EduLab_Application.DTOs.Notification;
-using EduLab_Application.DTOs.Student;
+using EduLab_Contracts.DTOs.Student;
 using EduLab_Application.ServiceInterfaces;
 using EduLab_Application.Services;
 using EduLab_Domain.Entities;
@@ -85,10 +85,10 @@ public class StudentServiceTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
-    public async Task GetStudentsByInstructorAsync_ThrowsForInvalidInstructorId(string instructorId)
+    public async Task GetStudentsByInstructorAsync_ThrowsForInvalidInstructorId(string? instructorId)
     {
         await Assert.ThrowsAsync<ArgumentException>(
-            () => _service.GetStudentsByInstructorAsync(instructorId));
+            () => _service.GetStudentsByInstructorAsync(instructorId!));
     }
 
     [Fact]
@@ -144,10 +144,10 @@ public class StudentServiceTests
     [Theory]
     [InlineData(null)]
     [InlineData("")]
-    public async Task GetStudentDetailsAsync_ThrowsForInvalidStudentId(string studentId)
+    public async Task GetStudentDetailsAsync_ThrowsForInvalidStudentId(string? studentId)
     {
         await Assert.ThrowsAsync<ArgumentException>(
-            () => _service.GetStudentDetailsAsync(studentId));
+            () => _service.GetStudentDetailsAsync(studentId!));
     }
 
     [Fact]
@@ -244,6 +244,8 @@ public class StudentServiceTests
             .ReturnsAsync((int enrollmentId, CancellationToken _) => enrollmentId == 1
                 ? new List<CourseProgress> { TestData.Progress(1, 1, 101, 10, isCompleted: true) }
                 : new List<CourseProgress>());
+        _progressRepo.Setup(x => x.GetCompletedCountsByEnrollmentsAsync(It.IsAny<IEnumerable<int>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<int, int> { { 1, 1 } });
 
         var result = await _service.GetStudentsProgressAsync(new List<string> { "s1" });
 

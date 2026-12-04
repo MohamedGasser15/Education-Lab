@@ -24,7 +24,8 @@ namespace EduLab_MVC.ViewComponents
         /// </summary>
         public async Task<IViewComponentResult> InvokeAsync(int count = 4)
         {
-            var instructors = await _instructorService.GetTopInstructorsAsync(count);
+            var (instructors, isError) = await _instructorService.GetTopInstructorsWithStatusAsync(count);
+            ViewBag.TopInstructorsLoadError = isError;
             return View(instructors);
         }
     }

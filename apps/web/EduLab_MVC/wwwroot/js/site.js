@@ -6,14 +6,14 @@ document.addEventListener('DOMContentLoaded', function () {
     const mobileMenuButton = document.getElementById('mobile-menu-button');
     const mobileMenu = document.getElementById('mobile-menu');
 
-    // Check for saved theme preference
-    const savedTheme = localStorage.getItem('theme') || 'light';
-    if (savedTheme === 'dark') {
-        html.classList.add('dark');
+    // Sync theme icons on load (theme class already applied in <head> via theme-init.js)
+    if (window.EduLabTheme) {
+        window.EduLabTheme.syncIcons();
+    } else {
+        const savedTheme = localStorage.getItem('theme') || 'light';
+        if (savedTheme === 'dark') html.classList.add('dark');
+        updateThemeIcons();
     }
-
-    // Update all theme icons
-    updateThemeIcons();
 
     // Theme toggle functionality
     themeToggles.forEach(toggle => {
@@ -24,12 +24,14 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     // Mobile menu toggle
-    mobileMenuButton.addEventListener('click', function (e) {
-        e.stopPropagation(); // منع انتشار الحدث
-        if (mobileMenu && document.body.contains(mobileMenu)) {
-            toggleMobileMenu();
-        }
-    });
+    if (mobileMenuButton) {
+        mobileMenuButton.addEventListener('click', function (e) {
+            e.stopPropagation(); // منع انتشار الحدث
+            if (mobileMenu && document.body.contains(mobileMenu)) {
+                toggleMobileMenu();
+            }
+        });
+    }
 
     // Close mobile menu when clicking outside
     document.addEventListener('click', function () {
@@ -46,6 +48,10 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function toggleTheme() {
+        if (window.EduLabTheme) {
+            window.EduLabTheme.toggle();
+            return;
+        }
         html.classList.toggle('dark');
         const theme = html.classList.contains('dark') ? 'dark' : 'light';
         localStorage.setItem('theme', theme);
@@ -53,10 +59,13 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function toggleMobileMenu() {
+        if (!mobileMenu) return;
         mobileMenu.classList.toggle('hidden');
-        mobileMenuButton.innerHTML = mobileMenu.classList.contains('hidden')
-            ? '<i class="fas fa-bars text-xl"></i>'
-            : '<i class="fas fa-times text-xl"></i>';
+        if (mobileMenuButton) {
+            mobileMenuButton.innerHTML = mobileMenu.classList.contains('hidden')
+                ? '<i class="fas fa-bars text-xl"></i>'
+                : '<i class="fas fa-times text-xl"></i>';
+        }
     }
 
     function updateThemeIcons() {
@@ -69,42 +78,30 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     
     // Hero Slider
-    const heroSwiper = new Swiper('.heroSwiper', {
-        loop: true,
-        autoplay: {
-            delay: 5000,
-            disableOnInteraction: false,
-        },
-        navigation: {
-            nextEl: '.swiper-button-next',
-            prevEl: '.swiper-button-prev',
-        },
-        pagination: {
-            el: '.swiper-pagination',
-            clickable: true,
-        },
-        effect: 'fade',
-        fadeEffect: {
-            crossFade: true
-        },
-        speed: 1000,
-    });
+    if (typeof Swiper !== 'undefined' && document.querySelector('.heroSwiper')) {
+        new Swiper('.heroSwiper', {
+            loop: true,
+            autoplay: {
+                delay: 5000,
+                disableOnInteraction: false,
+            },
+            navigation: {
+                nextEl: '.swiper-button-next',
+                prevEl: '.swiper-button-prev',
+            },
+            pagination: {
+                el: '.swiper-pagination',
+                clickable: true,
+            },
+            effect: 'fade',
+            fadeEffect: {
+                crossFade: true
+            },
+            speed: 1000,
+        });
+    }
 });
 
-//Questions section
-// FAQ Toggle Functionality
-document.querySelectorAll('.faq-toggle').forEach(button => {
-    button.addEventListener('click', () => {
-        const content = button.nextElementSibling;
-        const icon = button.querySelector('i');
-
-        // Toggle content
-        content.classList.toggle('hidden');
-
-        // Rotate icon
-        icon.classList.toggle('rotate-180');
-    });
-});
 // FAQ functionality
 document.addEventListener('DOMContentLoaded', function () {
     // Toggle FAQ items
@@ -113,8 +110,8 @@ document.addEventListener('DOMContentLoaded', function () {
             const content = button.nextElementSibling;
             const icon = button.querySelector('i');
 
-            content.classList.toggle('hidden');
-            icon.classList.toggle('rotate-180');
+            if (content) content.classList.toggle('hidden');
+            if (icon) icon.classList.toggle('rotate-180');
         });
     });
 
@@ -211,17 +208,26 @@ function showAlert(type, message, duration = 5000) {
 
     alert.innerHTML = `
         <i class="fas ${icon} alert-icon"></i>
-        <div class="alert-content">${message}</div>
-        <button class="alert-close">
+        <div class="alert-content"></div>
+        <button class="alert-close" type="button">
             <i class="fas fa-times"></i>
         </button>
         <div class="alert-progress">
             <div class="alert-progress-bar"></div>
         </div>
     `;
+    const contentEl = alert.querySelector('.alert-content');
+    if (contentEl) contentEl.textContent = message ?? '';
 
     alertContainer.appendChild(alert);
     setupAlert(alert, duration);
+}
+
+if (typeof window.showToast !== 'function') {
+    window.showToast = function (message, type = 'info') {
+        const mapped = type === 'error' ? 'danger' : type;
+        showAlert(mapped, message);
+    };
 }
 
 function createAlertContainer() {

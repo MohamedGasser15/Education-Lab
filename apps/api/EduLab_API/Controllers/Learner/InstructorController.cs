@@ -1,4 +1,4 @@
-﻿using EduLab_Application.ServiceInterfaces;
+using EduLab_Application.ServiceInterfaces;
 using EduLab_Application.DTOs.Instructor;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -73,7 +73,7 @@ namespace EduLab_API.Controllers.Learner
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error occurred in {MethodName}", methodName);
-                return StatusCode(500, new { message = "حدث خطأ أثناء جلب بيانات المدربين", error = ex.Message });
+                return StatusCode(500, new { message = "حدث خطأ أثناء جلب بيانات المدربين", error = "Unexpected server error" });
             }
         }
 
@@ -118,7 +118,7 @@ namespace EduLab_API.Controllers.Learner
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error occurred in {MethodName} for instructor ID: {InstructorId}", methodName, id);
-                return StatusCode(500, new { message = "حدث خطأ أثناء جلب بيانات المدرب", error = ex.Message });
+                return StatusCode(500, new { message = "حدث خطأ أثناء جلب بيانات المدرب", error = "Unexpected server error" });
             }
         }
 
@@ -158,7 +158,7 @@ namespace EduLab_API.Controllers.Learner
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error occurred in {MethodName}", methodName);
-                return StatusCode(500, new { message = "حدث خطأ أثناء جلب أفضل المدربين", error = ex.Message });
+                return StatusCode(500, new { message = "حدث خطأ أثناء جلب أفضل المدربين", error = "Unexpected server error" });
             }
         }
 

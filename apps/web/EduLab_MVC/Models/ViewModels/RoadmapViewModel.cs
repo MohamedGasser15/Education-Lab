@@ -7,14 +7,14 @@ namespace EduLab_MVC.Models.ViewModels
     /// </summary>
     public class RoadmapViewModel
     {
-        public string Id { get; set; }
-        public string Title { get; set; }
-        public string Subtitle { get; set; }
-        public string Description { get; set; }
-        public string HeroGradient { get; set; }
-        public string ThemeColor { get; set; }
-        public string BadgeText { get; set; }
-        public List<RoadmapStep> Steps { get; set; }
+        public string Id { get; set; } = string.Empty;
+        public string Title { get; set; } = string.Empty;
+        public string Subtitle { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public string HeroGradient { get; set; } = string.Empty;
+        public string ThemeColor { get; set; } = string.Empty;
+        public string BadgeText { get; set; } = string.Empty;
+        public List<RoadmapStep> Steps { get; set; } = new();
     }
 
     /// <summary>
@@ -22,12 +22,12 @@ namespace EduLab_MVC.Models.ViewModels
     /// </summary>
     public class RoadmapStep
     {
-        public string Number { get; set; }
-        public string Title { get; set; }
-        public string Description { get; set; }
-        public string Icon { get; set; }
-        public List<string> Tags { get; set; }
-        public string ColorClass { get; set; }
+        public string Number { get; set; } = string.Empty;
+        public string Title { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public string Icon { get; set; } = string.Empty;
+        public List<string> Tags { get; set; } = new();
+        public string ColorClass { get; set; } = string.Empty;
         public bool IsFinal { get; set; }
     }
 }

@@ -23,14 +23,19 @@
         /// <returns>A task representing the asynchronous operation.</returns>
         public async Task InvokeAsync(HttpContext context)
         {
-            if (!context.Request.Cookies.ContainsKey("GuestId"))
+            var existingGuestId = context.Request.Cookies["GuestId"];
+            if (string.IsNullOrWhiteSpace(existingGuestId) || !Guid.TryParse(existingGuestId, out _))
             {
                 var guestId = Guid.NewGuid().ToString();
+                context.Items["GuestId"] = guestId;
                 context.Response.Cookies.Append("GuestId", guestId, new CookieOptions
                 {
-                    Expires = DateTime.Now.AddDays(30),
+                    Path = "/",
+                    Expires = DateTimeOffset.UtcNow.AddDays(30),
                     HttpOnly = true,
-                    IsEssential = true
+                    IsEssential = true,
+                    SameSite = SameSiteMode.Lax,
+                    Secure = context.Request.IsHttps
                 });
             }
 

@@ -19,6 +19,26 @@ class PaymentRepository {
     return _apiService.createPaymentIntent(request);
   }
 
+  Future<Result<PaymentResponseModel>> createCheckoutSession({
+    required List<int> courseIds,
+    String currency = 'usd',
+    String? returnUrl,
+    String? cancelUrl,
+    String? couponCode,
+  }) {
+    return _apiService.createCheckoutSession(
+      courseIds: courseIds,
+      currency: currency,
+      returnUrl: returnUrl,
+      cancelUrl: cancelUrl,
+      couponCode: couponCode,
+    );
+  }
+
+  Future<Result<PaymentResponseModel>> getCheckoutStatus(String ref) {
+    return _apiService.getCheckoutStatus(ref);
+  }
+
   Future<Result<PaymentResponseModel>> confirmPayment(String paymentIntentId) {
     return _apiService.confirmPayment(paymentIntentId);
   }

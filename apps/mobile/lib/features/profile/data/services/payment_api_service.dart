@@ -71,6 +71,75 @@ class PaymentApiService {
     }
   }
 
+  /// POST /api/Payment/create-checkout-session
+  Future<Result<PaymentResponseModel>> createCheckoutSession({
+    required List<int> courseIds,
+    String currency = 'usd',
+    String? returnUrl,
+    String? cancelUrl,
+    String? couponCode,
+  }) async {
+    try {
+      final body = <String, dynamic>{
+        'courseIds': courseIds,
+        'currency': currency,
+        'returnUrl': ?returnUrl,
+        'cancelUrl': ?cancelUrl,
+        if (couponCode != null && couponCode.isNotEmpty) 'couponCode': couponCode,
+      };
+      final result = await _apiClient.postSafe(
+        ApiConstants.createCheckoutSession,
+        body: body,
+      );
+      if (result is Success) {
+        dynamic data = result.data;
+        if (data is String && data.isNotEmpty) {
+          try {
+            data = json.decode(data);
+          } catch (_) {}
+        }
+        if (data is Map<String, dynamic>) {
+          return Success(PaymentResponseModel.fromJson(data));
+        }
+        return const Success(PaymentResponseModel(success: true));
+      } else if (result is Failure) {
+        return Failure(_extractErrorMessage(result), error: result.error);
+      }
+      return const Failure('تعذر إنشاء جلسة الدفع');
+    } catch (e) {
+      AppLogger.e('createCheckoutSession error', tag: 'PaymentApiService', error: e);
+      return Failure('حدث خطأ أثناء إنشاء جلسة الدفع: $e', error: e);
+    }
+  }
+
+  /// GET /api/Payment/checkout-status/{ref}
+  Future<Result<PaymentResponseModel>> getCheckoutStatus(
+    String referenceOrStripeId,
+  ) async {
+    try {
+      final result = await _apiClient.getSafe(
+        ApiConstants.checkoutStatusPath(referenceOrStripeId),
+      );
+      if (result is Success) {
+        dynamic data = result.data;
+        if (data is String && data.isNotEmpty) {
+          try {
+            data = json.decode(data);
+          } catch (_) {}
+        }
+        if (data is Map<String, dynamic>) {
+          return Success(PaymentResponseModel.fromJson(data));
+        }
+      } else if (result is Failure) {
+        return Failure(_extractErrorMessage(result), error: result.error);
+      }
+      return const Failure('تعذر التحقق من حالة الدفع');
+    } catch (e) {
+      AppLogger.e('getCheckoutStatus error', tag: 'PaymentApiService', error: e);
+      return Failure('حدث خطأ أثناء التحقق من حالة الدفع: $e', error: e);
+    }
+  }
+
   /// POST /api/Payment/confirm-payment
   Future<Result<PaymentResponseModel>> confirmPayment(
     String paymentIntentId,

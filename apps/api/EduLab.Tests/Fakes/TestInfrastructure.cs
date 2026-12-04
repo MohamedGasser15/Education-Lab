@@ -1,3 +1,4 @@
+using EduLab_Contracts.DTOs.Profile;
 using AutoMapper;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -106,7 +107,7 @@ public static class TestInfrastructure
         public int Count => _cookies.Count;
         public ICollection<string> Keys => _cookies.Keys;
         public bool ContainsKey(string key) => _cookies.ContainsKey(key);
-        public bool TryGetValue(string key, out string? value) => _cookies.TryGetValue(key, out value);
+        public bool TryGetValue(string key, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? value) => _cookies.TryGetValue(key, out value);
         public IEnumerator<KeyValuePair<string, string>> GetEnumerator() => _cookies.GetEnumerator();
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => _cookies.GetEnumerator();
     }
@@ -132,16 +133,16 @@ public static class TestInfrastructure
 
             cfg.CreateMap<EduLab_Application.DTOs.Course.CourseDTO, Course>();
 
-            cfg.CreateMap<Category, EduLab_Application.DTOs.Category.CategoryDTO>();
-            cfg.CreateMap<EduLab_Application.DTOs.Category.CategoryCreateDTO, Category>();
-            cfg.CreateMap<EduLab_Application.DTOs.Category.CategoryUpdateDTO, Category>();
+            cfg.CreateMap<Category, EduLab_Contracts.DTOs.Category.CategoryDTO>();
+            cfg.CreateMap<EduLab_Contracts.DTOs.Category.CategoryCreateDTO, Category>();
+            cfg.CreateMap<EduLab_Contracts.DTOs.Category.CategoryUpdateDTO, Category>();
 
-            cfg.CreateMap<SiteSettings, EduLab_Application.DTOs.Settings.SiteSettingsDTO>();
-            cfg.CreateMap<EduLab_Application.DTOs.Settings.SiteSettingsDTO, SiteSettings>();
+            cfg.CreateMap<SiteSettings, EduLab_Contracts.DTOs.Settings.SiteSettingsDTO>();
+            cfg.CreateMap<EduLab_Contracts.DTOs.Settings.SiteSettingsDTO, SiteSettings>();
 
-            cfg.CreateMap<Rating, EduLab_Application.DTOs.Rating.RatingDto>();
+            cfg.CreateMap<Rating, EduLab_Contracts.DTOs.Rating.RatingDto>();
 
-            cfg.CreateMap<Wishlist, EduLab_Application.DTOs.Wishlist.WishlistItemDto>();
+            cfg.CreateMap<Wishlist, EduLab_Contracts.DTOs.Wishlist.WishlistItemDto>();
 
             cfg.CreateMap<Notification, EduLab_Application.DTOs.Notification.NotificationDto>();
 
@@ -156,9 +157,9 @@ public static class TestInfrastructure
 
             cfg.CreateMap<ApplicationUser, EduLab_Application.DTOs.Settings.GeneralSettingsDTO>();
 
-            cfg.CreateMap<ApplicationUser, EduLab_Application.DTOs.Student.StudentDto>();
+            cfg.CreateMap<ApplicationUser, EduLab_Contracts.DTOs.Student.StudentDto>();
 
-            cfg.CreateMap<Enrollment, EduLab_Application.DTOs.Enrollment.EnrollmentDto>();
+            cfg.CreateMap<Enrollment, EduLab_Contracts.DTOs.Enrollment.EnrollmentDto>();
 
             cfg.CreateMap<CourseProgress, EduLab_Application.DTOs.CourseProgress.CourseProgressDto>();
 
@@ -168,7 +169,7 @@ public static class TestInfrastructure
 
             cfg.CreateMap<ApplicationUser, EduLab_Application.DTOs.Auth.UserDTO>();
 
-            cfg.CreateMap<ApplicationUser, EduLab_Application.DTOs.Profile.ProfileDTO>();
+            cfg.CreateMap<ApplicationUser, EduLab_Contracts.DTOs.Profile.ProfileDTO>();
 
             cfg.CreateMap<ApplicationUser, EduLab_Application.DTOs.Profile.InstructorProfileDTO>();
 

@@ -1,3 +1,4 @@
+using EduLab_Contracts.DTOs.Profile;
 using AutoMapper;
 using EduLab_API.MappingConfig;
 using EduLab_Domain.Entities;
@@ -59,7 +60,7 @@ public class MappingConfigTests
             PhoneNumber = "01000000000"
         };
 
-        var dto = mapper.Map<EduLab_Application.DTOs.Profile.ProfileDTO>(user);
+        var dto = mapper.Map<EduLab_Contracts.DTOs.Profile.ProfileDTO>(user);
 
         Assert.NotNull(dto);
         Assert.Equal("Ahmed", dto.FullName);
@@ -73,7 +74,7 @@ public class MappingConfigTests
 
         var category = new Category { Category_Id = 1, Category_Name = "Programming" };
 
-        var dto = mapper.Map<EduLab_Application.DTOs.Category.CategoryDTO>(category);
+        var dto = mapper.Map<EduLab_Contracts.DTOs.Category.CategoryDTO>(category);
 
         Assert.NotNull(dto);
         Assert.Equal("Programming", dto.Category_Name);

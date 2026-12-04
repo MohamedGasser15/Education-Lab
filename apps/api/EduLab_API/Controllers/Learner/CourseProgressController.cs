@@ -1,6 +1,8 @@
-﻿using EduLab_Application.Common;
+using EduLab_Contracts.DTOs.CourseProgress;
+using EduLab_Application.Common;
 using EduLab_Application.ServiceInterfaces;
 using EduLab_Application.DTOs.CourseProgress;
+using EduLab_Domain.IRepository;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.ComponentModel;
@@ -26,6 +28,7 @@ namespace EduLab_API.Controllers.Learner
         private readonly ICourseProgressService _courseProgressService;
         private readonly IEnrollmentService _enrollmentService;
         private readonly ICurrentUserService _currentUserService;
+        private readonly IEnrollmentRepository _enrollmentRepository;
         private readonly ILogger<CourseProgressController> _logger;
 
         #endregion
@@ -44,11 +47,13 @@ namespace EduLab_API.Controllers.Learner
             ICourseProgressService courseProgressService,
             IEnrollmentService enrollmentService,
             ICurrentUserService currentUserService,
+            IEnrollmentRepository enrollmentRepository,
             ILogger<CourseProgressController> logger)
         {
             _courseProgressService = courseProgressService ?? throw new ArgumentNullException(nameof(courseProgressService));
             _enrollmentService = enrollmentService ?? throw new ArgumentNullException(nameof(enrollmentService));
             _currentUserService = currentUserService ?? throw new ArgumentNullException(nameof(currentUserService));
+            _enrollmentRepository = enrollmentRepository ?? throw new ArgumentNullException(nameof(enrollmentRepository));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         }
 
@@ -141,7 +146,7 @@ namespace EduLab_API.Controllers.Learner
                     request?.LectureId, request);
                 return StatusCode(500, ApiResponse<object>.FailResponse(
                     "An error occurred while marking lecture as completed",
-                    new List<string> { ex.Message }));
+                    new List<string> { "Unexpected server error" }));
             }
         }
 
@@ -237,7 +242,7 @@ namespace EduLab_API.Controllers.Learner
                     request?.LectureId, request);
                 return StatusCode(500, ApiResponse<object>.FailResponse(
                     "An error occurred while marking lecture as incomplete",
-                    new List<string> { ex.Message }));
+                    new List<string> { "Unexpected server error" }));
             }
         }
 
@@ -264,6 +269,20 @@ namespace EduLab_API.Controllers.Learner
         {
             try
             {
+                var currentUserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                                    ?? User.FindFirst("sub")?.Value;
+                if (string.IsNullOrEmpty(currentUserId))
+                    return Unauthorized();
+
+                if (!User.IsInRole(EduLab_Application.Common.Constants.SD.Admin))
+                {
+                    var owner = await _enrollmentRepository.GetAsync(e => e.Id == enrollmentId, cancellationToken: cancellationToken);
+                    if (owner == null)
+                        return NotFound(ApiResponse<object>.FailResponse("Enrollment not found"));
+                    if (!string.Equals(owner.UserId, currentUserId, StringComparison.Ordinal))
+                        return Forbid();
+                }
+
                 _logger.LogInformation("Retrieving progress for enrollment {EnrollmentId}", enrollmentId);
 
                 var progress = await _courseProgressService.GetProgressByEnrollmentAsync(enrollmentId, cancellationToken);
@@ -278,7 +297,7 @@ namespace EduLab_API.Controllers.Learner
                 _logger.LogError(ex, "Error getting progress for enrollment {EnrollmentId}", enrollmentId);
                 return StatusCode(500, ApiResponse<object>.FailResponse(
                     "An error occurred while retrieving progress",
-                    new List<string> { ex.Message }));
+                    new List<string> { "Unexpected server error" }));
             }
         }
 
@@ -351,7 +370,7 @@ namespace EduLab_API.Controllers.Learner
                 _logger.LogError(ex, "Error getting progress for course {CourseId}", courseId);
                 return StatusCode(500, ApiResponse<object>.FailResponse(
                     "An error occurred while retrieving course progress",
-                    new List<string> { ex.Message }));
+                    new List<string> { "Unexpected server error" }));
             }
         }
 
@@ -376,6 +395,20 @@ namespace EduLab_API.Controllers.Learner
         {
             try
             {
+                var currentUserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                                    ?? User.FindFirst("sub")?.Value;
+                if (string.IsNullOrEmpty(currentUserId))
+                    return Unauthorized();
+
+                if (!User.IsInRole(EduLab_Application.Common.Constants.SD.Admin))
+                {
+                    var owner = await _enrollmentRepository.GetAsync(e => e.Id == enrollmentId, cancellationToken: cancellationToken);
+                    if (owner == null)
+                        return NotFound(ApiResponse<object>.FailResponse("Progress summary not found"));
+                    if (!string.Equals(owner.UserId, currentUserId, StringComparison.Ordinal))
+                        return Forbid();
+                }
+
                 _logger.LogInformation("Retrieving progress summary for enrollment {EnrollmentId}", enrollmentId);
 
                 var summary = await _courseProgressService.GetCourseProgressSummaryAsync(enrollmentId, cancellationToken);
@@ -395,7 +428,7 @@ namespace EduLab_API.Controllers.Learner
                 _logger.LogError(ex, "Error getting progress summary for enrollment {EnrollmentId}", enrollmentId);
                 return StatusCode(500, ApiResponse<object>.FailResponse(
                     "An error occurred while retrieving progress summary",
-                    new List<string> { ex.Message }));
+                    new List<string> { "Unexpected server error" }));
             }
         }
 
@@ -461,7 +494,7 @@ namespace EduLab_API.Controllers.Learner
                 _logger.LogError(ex, "Error getting status for lecture {LectureId} in course {CourseId}", lectureId, courseId);
                 return StatusCode(500, ApiResponse<object>.FailResponse(
                     "An error occurred while checking lecture status",
-                    new List<string> { ex.Message }));
+                    new List<string> { "Unexpected server error" }));
             }
         }
 
@@ -494,7 +527,7 @@ namespace EduLab_API.Controllers.Learner
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error getting all lecture statuses for course {CourseId}", courseId);
-                return StatusCode(500, ApiResponse<object>.FailResponse("Error", new List<string> { ex.Message }));
+                return StatusCode(500, ApiResponse<object>.FailResponse("Error", new List<string> { "Unexpected server error" }));
             }
         }
 

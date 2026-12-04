@@ -18,6 +18,7 @@ public class UserServiceTests
 {
     private readonly List<ApplicationUser> _users;
     private readonly IMemoryCache _cache;
+    private readonly OtpSecurityStore _otpStore;
     private readonly Mock<ICurrentUserService> _currentUser;
     private readonly Mock<IEmailSender> _emailSender;
     private readonly Mock<IEmailTemplateService> _emailTemplates;
@@ -32,13 +33,14 @@ public class UserServiceTests
             TestData.User("user-2", "Sara", role: "Instructor")
         };
         _cache = new MemoryCache(new MemoryCacheOptions());
+        _otpStore = new OtpSecurityStore();
         _currentUser = new Mock<ICurrentUserService>();
         _currentUser.Setup(x => x.GetUserIdAsync()).ReturnsAsync((string?)null);
         _emailSender = new Mock<IEmailSender>();
         _emailTemplates = new Mock<IEmailTemplateService>();
 
         _userManager = TestData.MockUserManager(_users);
-        _service = CreateService(_userManager, _cache, _currentUser.Object, _emailSender.Object, _emailTemplates.Object);
+        _service = CreateService(_userManager, _cache, _currentUser.Object, _emailSender.Object, _emailTemplates.Object, _otpStore);
     }
 
     private static UserService CreateService(
@@ -46,7 +48,8 @@ public class UserServiceTests
         IMemoryCache cache,
         ICurrentUserService currentUser,
         IEmailSender emailSender,
-        IEmailTemplateService emailTemplates)
+        IEmailTemplateService emailTemplates,
+        IOtpSecurityStore? otpStore = null)
     {
         userManager.Setup(x => x.UpdateAsync(It.IsAny<ApplicationUser>())).ReturnsAsync(IdentityResult.Success);
         userManager.Setup(x => x.CreateAsync(It.IsAny<ApplicationUser>(), It.IsAny<string>())).ReturnsAsync(IdentityResult.Success);
@@ -61,7 +64,7 @@ public class UserServiceTests
             .Callback<ApplicationUser, DateTimeOffset?>((u, d) => u.LockoutEnd = d)
             .ReturnsAsync(IdentityResult.Success);
         userManager.Setup(x => x.FindByEmailAsync(It.IsAny<string>()))
-            .ReturnsAsync((string email) => userManager.Object.Users.FirstOrDefault(u => u.Email == email));
+            .ReturnsAsync((string email) => userManager.Object.Users.FirstOrDefault(u => string.Equals(u.Email, email, StringComparison.OrdinalIgnoreCase)));
         userManager.Setup(x => x.GetRolesAsync(It.IsAny<ApplicationUser>()))
             .ReturnsAsync((ApplicationUser u) =>
             {
@@ -84,7 +87,7 @@ public class UserServiceTests
             new() { Id = "2", Name = "Instructor" },
             new() { Id = "3", Name = "Student" },
             new() { Id = "4", Name = "Support" },
-            new() { Id = "5", Name = "Moderator " }
+            new() { Id = "5", Name = "Moderator" }
         });
 
         var signInManager = new Mock<SignInManager<ApplicationUser>>(
@@ -104,13 +107,14 @@ public class UserServiceTests
             emailTemplates,
             currentUser,
             Mock.Of<IInstructorApplicationRepository>(),
-            TestData.NullLogger<UserService>());
+            TestData.NullLogger<UserService>(),
+            otpSecurityStore: otpStore);
     }
 
     [Fact]
     public async Task Register_ValidRequest_CreatesUserAndReturnsDto()
     {
-        _cache.Set("emailConfirmed:newuser@test.com", true);
+        _otpStore.SetVerificationFlag("emailConfirmed:newuser@test.com", "1", TimeSpan.FromMinutes(30));
 
         var response = await _service.Register(new RegisterRequestDTO
         {
@@ -127,13 +131,13 @@ public class UserServiceTests
         _userManager.Verify(x => x.CreateAsync(
             It.Is<ApplicationUser>(u => u.Email == "newuser@test.com" && u.FullName == "New Student"), "Passw0rd!123"), Times.Once);
         _userManager.Verify(x => x.AddToRoleAsync(It.IsAny<ApplicationUser>(), "Student"), Times.Once);
-        Assert.False(_cache.TryGetValue("emailConfirmed:newuser@test.com", out _));
+        Assert.False(_otpStore.HasVerificationFlag("emailConfirmed:newuser@test.com"));
     }
 
     [Fact]
     public async Task Register_DuplicateEmail_ReturnsFailure()
     {
-        _cache.Set("emailConfirmed:Ahmed@test.com", true);
+        _otpStore.SetVerificationFlag("emailConfirmed:ahmed@test.com", "1", TimeSpan.FromMinutes(30));
 
         var response = await _service.Register(new RegisterRequestDTO
         {
@@ -309,7 +313,9 @@ public class UserServiceTests
     [Fact]
     public async Task ForgotPasswordAsync_KnownEmail_SendsResetCode_AndCachesIt()
     {
+        string? sentCode = null;
         _emailTemplates.Setup(x => x.GeneratePasswordResetEmail(It.IsAny<string>(), It.IsAny<string>()))
+            .Callback<string, string>((c, _) => sentCode = c)
             .Returns("<html>code</html>");
         _emailTemplates.Setup(x => x.GetLocalizedText(It.IsAny<string>(), It.IsAny<string>()))
             .Returns("subject");
@@ -317,9 +323,12 @@ public class UserServiceTests
         var result = await _service.ForgotPasswordAsync("Ahmed@test.com");
 
         Assert.True(result.Success);
-        Assert.True(_cache.TryGetValue("passwordReset:Ahmed@test.com", out string code));
-        Assert.Equal(6, code.Length);
-        _emailSender.Verify(x => x.SendEmailAsync("Ahmed@test.com", It.IsAny<string>(), It.IsAny<string>()),
+        Assert.NotNull(sentCode);
+        Assert.Equal(6, sentCode!.Length);
+        var storedHash = _otpStore.GetStoredOtpHashForTesting("PasswordReset", "ahmed@test.com");
+        Assert.NotNull(storedHash);
+        Assert.Equal(32, storedHash!.Length);
+        _emailSender.Verify(x => x.SendEmailAsync("ahmed@test.com", It.IsAny<string>(), It.IsAny<string>()),
             Times.Once);
     }
 
@@ -353,7 +362,7 @@ public class UserServiceTests
     [Fact]
     public async Task ResetPasswordAsync_VerifiedCodeButInvalidToken_Fails()
     {
-        _cache.Set("passwordResetVerified:Ahmed@test.com", true, TimeSpan.FromMinutes(10));
+        _otpStore.SetVerificationFlag("passwordResetVerified:ahmed@test.com", _users[0].Id, TimeSpan.FromMinutes(10));
         _userManager.Setup(x => x.GeneratePasswordResetTokenAsync(_users[0])).ReturnsAsync("reset-token");
         _userManager.Setup(x => x.ResetPasswordAsync(_users[0], "reset-token", "NewPass123!"))
             .ReturnsAsync(IdentityResult.Failed(new IdentityError { Description = "Invalid or expired token." }));
@@ -372,7 +381,7 @@ public class UserServiceTests
     [Fact]
     public async Task ResetPasswordAsync_VerifiedCode_Success_ClearsCacheAndSendsConfirmation()
     {
-        _cache.Set("passwordResetVerified:Ahmed@test.com", true, TimeSpan.FromMinutes(10));
+        _otpStore.SetVerificationFlag("passwordResetVerified:ahmed@test.com", _users[0].Id, TimeSpan.FromMinutes(10));
         _userManager.Setup(x => x.GeneratePasswordResetTokenAsync(_users[0])).ReturnsAsync("reset-token");
         _userManager.Setup(x => x.ResetPasswordAsync(_users[0], "reset-token", "NewPass123!"))
             .ReturnsAsync(IdentityResult.Success);
@@ -389,8 +398,8 @@ public class UserServiceTests
         });
 
         Assert.True(result.Success);
-        Assert.False(_cache.TryGetValue("passwordResetVerified:Ahmed@test.com", out _));
-        _emailSender.Verify(x => x.SendEmailAsync("Ahmed@test.com", It.IsAny<string>(), It.IsAny<string>()),
+        Assert.False(_otpStore.HasVerificationFlag("passwordResetVerified:ahmed@test.com"));
+        _emailSender.Verify(x => x.SendEmailAsync("ahmed@test.com", It.IsAny<string>(), It.IsAny<string>()),
             Times.Once);
     }
 }

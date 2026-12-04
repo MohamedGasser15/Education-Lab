@@ -1,4 +1,4 @@
-using EduLab_MVC.Common;
+﻿using EduLab_MVC.Common;
 using EduLab_MVC.Models.DTOs.Auth;
 using EduLab_MVC.Models.DTOs.Token;
 using EduLab_MVC.Models.Response;
@@ -45,7 +45,7 @@ namespace EduLab_MVC.Services
                 if (model == null)
                     throw new ArgumentNullException(nameof(model));
 
-                _logger.LogInformation("Login attempt for email: {Email}", model.Email);
+                _logger.LogInformation("Login attempt");
 
                 var client = _clientFactory.CreateClient("EduLabAPI");
                 var response = await client.PostAsJsonAsync(ApiEndpoints.Auth.Login, model);
@@ -55,7 +55,7 @@ namespace EduLab_MVC.Services
                     var apiResponse = await response.Content.ReadFromJsonAsync<ApiResponse<LoginResponseDTO>>();
                     if (apiResponse != null && apiResponse.IsSuccess)
                     {
-                        _logger.LogInformation("Login successful for email: {Email}", model.Email);
+                        _logger.LogInformation("Login successful");
                         return apiResponse.Data;
                     }
                 }
@@ -76,12 +76,12 @@ namespace EduLab_MVC.Services
                     }
                 }
 
-                _logger.LogWarning("Login failed for email: {Email}, Status: {StatusCode}", model.Email, response.StatusCode);
+                _logger.LogWarning("Login failed, Status: {StatusCode}", response.StatusCode);
                 return null;
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Unexpected error during login for email: {Email}", model?.Email);
+                _logger.LogError(ex, "Unexpected error during login");
                 return null;
             }
         }
@@ -178,22 +178,21 @@ namespace EduLab_MVC.Services
                 if (dto == null)
                     throw new ArgumentNullException(nameof(dto));
 
-                _logger.LogInformation("Forgot password request for email: {Email}", dto.Email);
+                _logger.LogInformation("Forgot password request");
 
                 var client = _clientFactory.CreateClient("EduLabAPI");
                 var response = await client.PostAsJsonAsync(ApiEndpoints.Auth.ForgotPassword, dto);
 
                 if (response.IsSuccessStatusCode)
                 {
-                    _logger.LogInformation("Forgot password request successful for email: {Email}", dto.Email);
+                    _logger.LogInformation("Forgot password request successful");
                     var result = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
                     return result ?? ApiResponse<object>.SuccessResponse(null, "Request processed");
                 }
                 else
                 {
                     var errorContent = await response.Content.ReadAsStringAsync();
-                    _logger.LogWarning("Forgot password request failed for email: {Email}, Status: {StatusCode}, Response: {Response}",
-                        dto.Email, response.StatusCode, errorContent);
+                    _logger.LogWarning("Forgot password request failed, Status: {StatusCode}, Response: {Response}", response.StatusCode, errorContent);
 
                     try
                     {
@@ -208,7 +207,7 @@ namespace EduLab_MVC.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Unexpected error during forgot password for email: {Email}", dto?.Email);
+                _logger.LogError(ex, "Unexpected error during forgot password");
                 return ApiResponse<object>.FailResponse("حدث خطأ غير متوقع أثناء معالجة طلبك", new List<string> { ex.Message });
             }
         }
@@ -223,27 +222,27 @@ namespace EduLab_MVC.Services
                 if (dto == null)
                     throw new ArgumentNullException(nameof(dto));
 
-                _logger.LogInformation("Reset code verification for email: {Email}", dto.Email);
+                _logger.LogInformation("Reset code verification");
 
                 var client = _clientFactory.CreateClient("EduLabAPI");
                 var response = await client.PostAsJsonAsync(ApiEndpoints.Auth.VerifyResetCode, dto);
 
                 if (response.IsSuccessStatusCode)
                 {
-                    _logger.LogInformation("Reset code verification successful for email: {Email}", dto.Email);
+                    _logger.LogInformation("Reset code verification successful");
                     var result = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
                     return result ?? ApiResponse<object>.SuccessResponse(null, "Code verified");
                 }
                 else
                 {
                     var errorContent = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
-                    _logger.LogWarning("Reset code verification failed for email: {Email}, Status: {StatusCode}", dto.Email, response.StatusCode);
+                    _logger.LogWarning("Reset code verification failed, Status: {StatusCode}", response.StatusCode);
                     return errorContent ?? ApiResponse<object>.FailResponse("فشل التحقق من الكود");
                 }
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Unexpected error during reset code verification for email: {Email}", dto?.Email);
+                _logger.LogError(ex, "Unexpected error during reset code verification");
                 return ApiResponse<object>.FailResponse("حدث خطأ غير متوقع أثناء التحقق من الكود", new List<string> { ex.Message });
             }
         }
@@ -258,22 +257,21 @@ namespace EduLab_MVC.Services
                 if (dto == null)
                     throw new ArgumentNullException(nameof(dto));
 
-                _logger.LogInformation("Password reset for email: {Email}", dto.Email);
+                _logger.LogInformation("Password reset");
 
                 var client = _clientFactory.CreateClient("EduLabAPI");
                 var response = await client.PostAsJsonAsync(ApiEndpoints.Auth.ResetPassword, dto);
 
                 if (response.IsSuccessStatusCode)
                 {
-                    _logger.LogInformation("Password reset successful for email: {Email}", dto.Email);
+                    _logger.LogInformation("Password reset successful");
                     var result = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
                     return result ?? ApiResponse<object>.SuccessResponse(null, "Password reset successfully");
                 }
                 else
                 {
                     var errorContent = await response.Content.ReadAsStringAsync();
-                    _logger.LogWarning("Password reset failed for email: {Email}, Status: {StatusCode}, Response: {Response}",
-                        dto.Email, response.StatusCode, errorContent);
+                    _logger.LogWarning("Password reset failed, Status: {StatusCode}, Response: {Response}", response.StatusCode, errorContent);
 
                     try
                     {
@@ -288,7 +286,7 @@ namespace EduLab_MVC.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Unexpected error during password reset for email: {Email}", dto?.Email);
+                _logger.LogError(ex, "Unexpected error during password reset");
                 return ApiResponse<object>.FailResponse("حدث خطأ غير متوقع أثناء إعادة تعيين كلمة المرور", new List<string> { ex.Message });
             }
         }
@@ -348,7 +346,7 @@ namespace EduLab_MVC.Services
         /// <summary>
         /// Saves authentication tokens to cookies.
         /// </summary>
-        public void SaveTokensToCookies(string accessToken, string refreshToken, DateTime refreshTokenExpiry)
+        public void SaveTokensToCookies(string accessToken, string refreshToken, DateTime refreshTokenExpiry, bool rememberMe = true)
         {
             try
             {
@@ -361,10 +359,12 @@ namespace EduLab_MVC.Services
 
                 var cookieOptions = new CookieOptions
                 {
+                    Path = "/",
                     HttpOnly = true,
-                    Secure = true,
-                    SameSite = SameSiteMode.Strict,
-                    Expires = refreshTokenExpiry
+                    IsEssential = true,
+                    Secure = httpContext.Request.IsHttps,
+                    SameSite = SameSiteMode.Lax,
+                    Expires = rememberMe ? refreshTokenExpiry : (DateTimeOffset?)null
                 };
 
                 httpContext.Response.Cookies.Append("AuthToken", accessToken, cookieOptions);
@@ -393,7 +393,7 @@ namespace EduLab_MVC.Services
                 if (model == null)
                     throw new ArgumentNullException(nameof(model));
 
-                _logger.LogInformation("Registration attempt for email: {Email}", model.Email);
+                _logger.LogInformation("Registration attempt");
 
                 var client = _clientFactory.CreateClient("EduLabAPI");
                 var response = await client.PostAsJsonAsync(ApiEndpoints.Auth.Register, model);
@@ -401,13 +401,13 @@ namespace EduLab_MVC.Services
                 if (response.IsSuccessStatusCode)
                 {
                     var content = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
-                    _logger.LogInformation("Registration successful for email: {Email}", model.Email);
+                    _logger.LogInformation("Registration successful");
                     return content ?? ApiResponse<object>.SuccessResponse(null, "Registration successful");
                 }
                 else
                 {
                     var errorContent = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
-                    _logger.LogWarning("Registration failed for email: {Email}, Status: {StatusCode}", model.Email, response.StatusCode);
+                    _logger.LogWarning("Registration failed, Status: {StatusCode}", response.StatusCode);
                     return errorContent ?? ApiResponse<object>.FailResponse("حدث خطأ أثناء التسجيل.");
                 }
             }
@@ -418,7 +418,7 @@ namespace EduLab_MVC.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Unexpected error during registration for email: {Email}", model?.Email);
+                _logger.LogError(ex, "Unexpected error during registration");
                 return ApiResponse<object>.FailResponse("حدث خطأ غير متوقع أثناء التسجيل.", new List<string> { ex.Message });
             }
         }
@@ -437,21 +437,21 @@ namespace EduLab_MVC.Services
                 if (dto == null)
                     throw new ArgumentNullException(nameof(dto));
 
-                _logger.LogInformation("Email verification attempt for email: {Email}", dto.Email);
+                _logger.LogInformation("Email verification attempt");
 
                 var client = _clientFactory.CreateClient("EduLabAPI");
                 var response = await client.PostAsJsonAsync(ApiEndpoints.Auth.VerifyEmail, dto);
 
                 if (response.IsSuccessStatusCode)
                 {
-                    _logger.LogInformation("Email verification successful for email: {Email}", dto.Email);
+                    _logger.LogInformation("Email verification successful");
                     var result = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
                     return result ?? ApiResponse<object>.SuccessResponse(null, "Email verified");
                 }
                 else
                 {
                     var errorContent = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
-                    _logger.LogWarning("Email verification failed for email: {Email}, Status: {StatusCode}", dto.Email, response.StatusCode);
+                    _logger.LogWarning("Email verification failed, Status: {StatusCode}", response.StatusCode);
                     return errorContent ?? ApiResponse<object>.FailResponse("فشل التحقق من الكود");
                 }
             }
@@ -462,7 +462,7 @@ namespace EduLab_MVC.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Unexpected error during email verification for email: {Email}", dto?.Email);
+                _logger.LogError(ex, "Unexpected error during email verification");
                 return ApiResponse<object>.FailResponse("حدث خطأ غير متوقع أثناء التحقق من البريد الإلكتروني.", new List<string> { ex.Message });
             }
         }
@@ -477,21 +477,21 @@ namespace EduLab_MVC.Services
                 if (dto == null)
                     throw new ArgumentNullException(nameof(dto));
 
-                _logger.LogInformation("Sending verification code to email: {Email}", dto.Email);
+                _logger.LogInformation("Sending verification code");
 
                 var client = _clientFactory.CreateClient("EduLabAPI");
                 var response = await client.PostAsJsonAsync(ApiEndpoints.Auth.SendCode, dto);
 
                 if (response.IsSuccessStatusCode)
                 {
-                    _logger.LogInformation("Verification code sent successfully to email: {Email}", dto.Email);
+                    _logger.LogInformation("Verification code sent successfully");
                     var result = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
                     return result ?? ApiResponse<object>.SuccessResponse(null, "Code sent");
                 }
                 else
                 {
                     var errorContent = await response.Content.ReadFromJsonAsync<ApiResponse<object>>();
-                    _logger.LogWarning("Failed to send verification code to email: {Email}, Status: {StatusCode}", dto.Email, response.StatusCode);
+                    _logger.LogWarning("Failed to send verification code, Status: {StatusCode}", response.StatusCode);
                     return errorContent ?? ApiResponse<object>.FailResponse("فشل في إعادة إرسال الكود");
                 }
             }
@@ -502,7 +502,7 @@ namespace EduLab_MVC.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Unexpected error sending verification code to email: {Email}", dto?.Email);
+                _logger.LogError(ex, "Unexpected error sending verification code");
                 return ApiResponse<object>.FailResponse("حدث خطأ غير متوقع أثناء إرسال كود التحقق.", new List<string> { ex.Message });
             }
         }
@@ -554,20 +554,20 @@ namespace EduLab_MVC.Services
                 if (model == null)
                     throw new ArgumentNullException(nameof(model));
 
-                _logger.LogInformation("Confirming external user registration for email: {Email}", model.Email);
+                _logger.LogInformation("Confirming external user registration");
 
                 var client = _clientFactory.CreateClient("EduLabAPI");
                 var response = await client.PostAsJsonAsync(ApiEndpoints.Auth.ExternalLoginConfirmation, model);
 
                 if (response.IsSuccessStatusCode)
                 {
-                    _logger.LogInformation("External user confirmation successful for email: {Email}", model.Email);
+                    _logger.LogInformation("External user confirmation successful");
                     var result = await response.Content.ReadFromJsonAsync<ApiResponse<LoginResponseDTO>>();
                     return result ?? ApiResponse<LoginResponseDTO>.SuccessResponse(new LoginResponseDTO(), "External user confirmed");
                 }
 
                 var error = await response.Content.ReadFromJsonAsync<ApiResponse<LoginResponseDTO>>();
-                _logger.LogWarning("External user confirmation failed for email: {Email}, Status: {StatusCode}", model.Email, response.StatusCode);
+                _logger.LogWarning("External user confirmation failed, Status: {StatusCode}", response.StatusCode);
 
                 return error ?? ApiResponse<LoginResponseDTO>.FailResponse("حدث خطأ أثناء تأكيد المستخدم الخارجي");
             }
@@ -578,7 +578,7 @@ namespace EduLab_MVC.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Unexpected error confirming external user for email: {Email}", model?.Email);
+                _logger.LogError(ex, "Unexpected error confirming external user");
                 return ApiResponse<LoginResponseDTO>.FailResponse("حدث خطأ غير متوقع أثناء تأكيد المستخدم الخارجي.", new List<string> { ex.Message });
             }
         }

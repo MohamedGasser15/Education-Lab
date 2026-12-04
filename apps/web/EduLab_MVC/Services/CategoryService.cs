@@ -1,5 +1,5 @@
 using EduLab_MVC.Common;
-using EduLab_MVC.Models.DTOs.Category;
+using EduLab_Contracts.DTOs.Category;
 using EduLab_MVC.Services.ServiceInterfaces;
 using Microsoft.Extensions.Caching.Memory;
 using Newtonsoft.Json;

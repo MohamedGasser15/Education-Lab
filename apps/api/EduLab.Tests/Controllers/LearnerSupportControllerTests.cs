@@ -1,6 +1,6 @@
 using EduLab_API.Controllers.Learner;
 using EduLab_API.Hubs;
-using EduLab_Application.DTOs.Support;
+using EduLab_Contracts.DTOs.Support;
 using EduLab_Application.ServiceInterfaces;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;

@@ -79,27 +79,31 @@ public class LearnerPaymentControllerTests
     [Fact]
     public async Task PaymentSuccess_WithSessionId_ProcessesAndReturnsOk()
     {
-        _paymentService.Setup(x => x.ProcessPaymentSuccessAsync("cs_123", It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        SetUser("user-1");
+        _paymentService.Setup(x => x.ProcessCheckoutSuccessForUserAsync("user-1", "cs_123", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PaymentResponse { Success = true, SessionId = "cs_123", Status = "completed" });
 
         var result = await _controller.PaymentSuccess("cs_123");
 
         Assert.IsType<OkObjectResult>(result);
-        _paymentService.Verify(x => x.ProcessPaymentSuccessAsync("cs_123", It.IsAny<CancellationToken>()), Times.Once);
+        _paymentService.Verify(x => x.ProcessCheckoutSuccessForUserAsync("user-1", "cs_123", It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
-    public async Task PaymentSuccess_WithoutSessionId_ReturnsOkWithoutProcessing()
+    public async Task PaymentSuccess_WithoutSessionId_ReturnsBadRequestWithoutProcessing()
     {
+        SetUser("user-1");
         var result = await _controller.PaymentSuccess(null!);
 
-        Assert.IsType<OkObjectResult>(result);
-        _paymentService.Verify(x => x.ProcessPaymentSuccessAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.IsType<BadRequestObjectResult>(result);
+        _paymentService.Verify(x => x.ProcessCheckoutSuccessForUserAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
     public async Task PaymentSuccess_OnServiceError_Returns500()
     {
-        _paymentService.Setup(x => x.ProcessPaymentSuccessAsync("cs_123", It.IsAny<CancellationToken>()))
+        SetUser("user-1");
+        _paymentService.Setup(x => x.ProcessCheckoutSuccessForUserAsync("user-1", "cs_123", It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("boom"));
 
         var result = await _controller.PaymentSuccess("cs_123");

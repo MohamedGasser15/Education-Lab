@@ -43,6 +43,11 @@ namespace EduLab_Domain.IRepository
         Task<RefundRequest> GetByPaymentIdAsync(int paymentId, CancellationToken cancellationToken = default);
 
         /// <summary>
+        /// Retrieves a refund request by Stripe refund ID with payment details
+        /// </summary>
+        Task<RefundRequest?> GetByStripeRefundIdAsync(string stripeRefundId, CancellationToken cancellationToken = default);
+
+        /// <summary>
         /// Updates an existing refund request
         /// </summary>
         /// <param name="request">Refund request entity with updated values</param>

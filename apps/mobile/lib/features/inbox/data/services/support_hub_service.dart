@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:signalr_netcore/signalr_client.dart';
 import 'package:mobile/core/constants/api_constants.dart';
+import 'package:mobile/core/services/api_client.dart';
 import 'package:mobile/core/services/auth_storage_service.dart';
 import 'package:mobile/core/utils/app_logger.dart';
 import 'package:mobile/features/inbox/data/models/support_model.dart';
@@ -53,7 +54,25 @@ class SupportHubService {
           .withUrl(
             hubUrl,
             options: HttpConnectionOptions(
-              accessTokenFactory: () async => token,
+              accessTokenFactory: () async {
+                try {
+                  final response = await ApiClient().post(
+                    ApiConstants.signalrTicket,
+                    body: const <String, dynamic>{},
+                  );
+                  if (response is Map<String, dynamic> &&
+                      response['token'] is String &&
+                      (response['token'] as String).isNotEmpty) {
+                    return response['token'] as String;
+                  }
+                } catch (e) {
+                  AppLogger.w(
+                    'Failed to fetch SignalR ticket: $e',
+                    tag: 'SupportHub',
+                  );
+                }
+                return '';
+              },
             ),
           )
           .withAutomaticReconnect()

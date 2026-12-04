@@ -1,11 +1,11 @@
-@using EduLab_MVC.Models.DTOs.Category
+@using EduLab_Contracts.DTOs.Category
 @model IEnumerable<CategoryDTO>
 @{
     var isArabic = System.Globalization.CultureInfo.CurrentUICulture.Name.StartsWith("ar");
     ViewData["Title"] = Localizer["ManageCategories"];
 }
 
-<link rel="stylesheet" href="~/css/Admin/users.css">
+<link rel="stylesheet" href="~/css/Admin/user.css">
 <style>
     /* Premium Modal Enhancements */
     .modal-overlay {

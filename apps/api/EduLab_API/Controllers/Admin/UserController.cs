@@ -52,18 +52,34 @@ namespace EduLab_API.Controllers.Admin
         /// </summary>
         /// <returns>List of all users with role information</returns>
         [HttpGet]
-        [Authorize(Roles = $"{SD.Admin},{SD.Moderator}")]
+        [Authorize(Policy = "ViewUsers")]
         [ProducesResponseType(typeof(IEnumerable<UserDTO>), (int)HttpStatusCode.OK)]
         [ProducesResponseType((int)HttpStatusCode.Unauthorized)]
         [ProducesResponseType((int)HttpStatusCode.Forbidden)]
         [ProducesResponseType((int)HttpStatusCode.InternalServerError)]
-        public async Task<IActionResult> GetAllUsers()
+        public async Task<IActionResult> GetAllUsers([FromQuery] int? page = null, [FromQuery] int? pageSize = null)
         {
             try
             {
                 _logger.LogInformation("Retrieving all users with roles");
 
-                var users = await _userService.GetAllUsersWithRolesAsync();
+                List<EduLab_Application.DTOs.Auth.UserDTO> users;
+                if (page.HasValue || pageSize.HasValue)
+                {
+                    if ((page.HasValue && page.Value < 1) || (pageSize.HasValue && pageSize.Value < 1))
+                        return BadRequest(new { message = "Invalid page or pageSize" });
+
+                    var normalizedPage = page ?? 1;
+                    var normalizedPageSize = Math.Clamp(pageSize ?? 20, 1, 100);
+                    if ((long)(normalizedPage - 1) * normalizedPageSize > int.MaxValue)
+                        return BadRequest(new { message = "Invalid page or pageSize" });
+
+                    users = await _userService.GetUsersPageWithRolesAsync(normalizedPage, normalizedPageSize);
+                }
+                else
+                {
+                    users = await _userService.GetAllUsersWithRolesAsync();
+                }
 
                 var userId = await _currentUserService.GetUserIdAsync();
                 if (!string.IsNullOrEmpty(userId))
@@ -99,6 +115,16 @@ namespace EduLab_API.Controllers.Admin
                 {
                     _logger.LogWarning("Get user by ID attempt with empty ID");
                     return BadRequest(new { message = "معرف المستخدم غير صالح" });
+                }
+
+                var currentUserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                                    ?? User.FindFirst("sub")?.Value;
+                var canViewAllUsers = User.IsInRole(SD.Admin) ||
+                                      User.HasClaim(c => string.Equals(c.Type, "ViewUsers", StringComparison.OrdinalIgnoreCase) &&
+                                                         string.Equals(c.Value, "true", StringComparison.OrdinalIgnoreCase));
+                if (!canViewAllUsers && !string.Equals(currentUserId, id, StringComparison.Ordinal))
+                {
+                    return Forbid();
                 }
 
                 _logger.LogInformation("Retrieving user with ID: {UserId}", id);
@@ -175,7 +201,7 @@ namespace EduLab_API.Controllers.Admin
         /// </summary>
         /// <returns>List of instructors</returns>
         [HttpGet("Instructors")]
-        [Authorize(Roles = $"{SD.Admin},{SD.Moderator}")]
+        [Authorize(Policy = "ViewUsers")]
         [ProducesResponseType(typeof(IEnumerable<UserDTO>), (int)HttpStatusCode.OK)]
         [ProducesResponseType((int)HttpStatusCode.NotFound)]
         [ProducesResponseType((int)HttpStatusCode.Unauthorized)]
@@ -209,7 +235,7 @@ namespace EduLab_API.Controllers.Admin
         /// </summary>
         /// <returns>List of administrators</returns>
         [HttpGet("Admins")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "ViewUsers")]
         [ProducesResponseType(typeof(IEnumerable<UserDTO>), (int)HttpStatusCode.OK)]
         [ProducesResponseType((int)HttpStatusCode.NotFound)]
         [ProducesResponseType((int)HttpStatusCode.Unauthorized)]
@@ -248,7 +274,7 @@ namespace EduLab_API.Controllers.Admin
         /// <param name="id">User identifier</param>
         /// <returns>No content if successful</returns>
         [HttpDelete("{id}")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "DeleteUser")]
         [ProducesResponseType((int)HttpStatusCode.NoContent)]
         [ProducesResponseType((int)HttpStatusCode.BadRequest)]
         [ProducesResponseType((int)HttpStatusCode.InternalServerError)]
@@ -296,7 +322,7 @@ namespace EduLab_API.Controllers.Admin
         /// <param name="userIds">List of user identifiers</param>
         /// <returns>No content if successful</returns>
         [HttpPost("DeleteUsers")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "DeleteUser")]
         [ProducesResponseType((int)HttpStatusCode.NoContent)]
         [ProducesResponseType((int)HttpStatusCode.BadRequest)]
         [ProducesResponseType((int)HttpStatusCode.InternalServerError)]
@@ -351,7 +377,7 @@ namespace EduLab_API.Controllers.Admin
         /// <param name="dto">User update data transfer object</param>
         /// <returns>No content if successful</returns>
         [HttpPut]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "EditUser")]
         [ProducesResponseType((int)HttpStatusCode.NoContent)]
         [ProducesResponseType((int)HttpStatusCode.NotFound)]
         [ProducesResponseType((int)HttpStatusCode.Unauthorized)]
@@ -370,7 +396,7 @@ namespace EduLab_API.Controllers.Admin
 
                 if (string.IsNullOrEmpty(dto.Id) || string.IsNullOrEmpty(dto.FullName) || string.IsNullOrEmpty(dto.Role))
                 {
-                    _logger.LogWarning("Update user attempt with invalid data: {Data}", JsonSerializer.Serialize(dto));
+                    _logger.LogWarning("Update user attempt with incomplete data for user ID: {UserId}", dto.Id);
                     return BadRequest(new { message = "بيانات المستخدم غير مكتملة" });
                 }
 
@@ -394,7 +420,7 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error occurred while updating user with ID: {UserId}", dto?.Id);
-                return StatusCode((int)HttpStatusCode.InternalServerError, ApiResponse<object>.FailResponse("حدث خطأ أثناء تحديث بيانات المستخدم", new List<string> { ex.Message }));
+                return StatusCode((int)HttpStatusCode.InternalServerError, ApiResponse<object>.FailResponse("حدث خطأ أثناء تحديث بيانات المستخدم", new List<string> { "Unexpected server error" }));
             }
         }
 
@@ -408,7 +434,7 @@ namespace EduLab_API.Controllers.Admin
         /// <param name="request">Lock request containing user IDs and duration</param>
         /// <returns>Success message if successful</returns>
         [HttpPost("LockUsers")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "BlockUser")]
         [ProducesResponseType((int)HttpStatusCode.OK)]
         [ProducesResponseType((int)HttpStatusCode.Unauthorized)]
         [ProducesResponseType((int)HttpStatusCode.Forbidden)]
@@ -454,7 +480,7 @@ namespace EduLab_API.Controllers.Admin
             {
                 _logger.LogError(ex, "Error occurred while locking users");
                 return StatusCode((int)HttpStatusCode.InternalServerError,
-                    ApiResponse<object>.FailResponse("حدث خطأ أثناء قفل حسابات المستخدمين", new List<string> { ex.Message }));
+                    ApiResponse<object>.FailResponse("حدث خطأ أثناء قفل حسابات المستخدمين", new List<string> { "Unexpected server error" }));
             }
         }
 
@@ -465,7 +491,7 @@ namespace EduLab_API.Controllers.Admin
         /// <param name="userIds">List of user identifiers to unlock</param>
         /// <returns>Success message if successful</returns>
         [HttpPost("UnlockUsers")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "BlockUser")]
         [ProducesResponseType((int)HttpStatusCode.OK)]
         [ProducesResponseType((int)HttpStatusCode.Unauthorized)]
         [ProducesResponseType((int)HttpStatusCode.Forbidden)]
@@ -510,7 +536,7 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error occurred while unlocking users");
-                return StatusCode((int)HttpStatusCode.InternalServerError, ApiResponse<object>.FailResponse("حدث خطأ أثناء فتح قفل حسابات المستخدمين", new List<string> { ex.Message }));
+                return StatusCode((int)HttpStatusCode.InternalServerError, ApiResponse<object>.FailResponse("حدث خطأ أثناء فتح قفل حسابات المستخدمين", new List<string> { "Unexpected server error" }));
             }
         }
 

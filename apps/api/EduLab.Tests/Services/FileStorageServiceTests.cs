@@ -1,4 +1,5 @@
 using EduLab_Application.Services;
+using EduLab_Infrastructure.Services;
 using EduLab_Domain.Entities;
 using EduLab.Tests.Fakes;
 using Microsoft.AspNetCore.Http;
@@ -46,7 +47,7 @@ public class FileStorageServiceTests
         {
             Directory.SetCurrentDirectory(tempRoot);
 
-            var content = new byte[] { 1, 2, 3, 4, 5 };
+            var content = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00 };
             var file = new Mock<IFormFile>();
             file.Setup(x => x.Length).Returns(content.Length);
             file.Setup(x => x.FileName).Returns("avatar.png");
@@ -89,8 +90,9 @@ public class FileStorageServiceTests
         {
             Directory.SetCurrentDirectory(tempRoot);
 
+            var pdfBytes = System.Text.Encoding.ASCII.GetBytes("%PDF-1.4\n1 0 obj\n<<>>\nendobj\n");
             var result = await _service.UploadBase64FileAsync(
-                $"data:application/pdf;base64,{Convert.ToBase64String(new byte[] { 9, 8, 7 })}", "cvs", ".pdf");
+                $"data:application/pdf;base64,{Convert.ToBase64String(pdfBytes)}", "cvs", ".pdf");
 
             Assert.NotNull(result);
             Assert.StartsWith("/cvs/", result);

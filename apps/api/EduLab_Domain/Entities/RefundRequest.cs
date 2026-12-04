@@ -17,7 +17,19 @@ namespace EduLab_Domain.Entities
         public DateTime? ProcessedAt { get; set; }
         public string? ProcessedBy { get; set; }
         public string? RejectionReason { get; set; }
+        [Column(TypeName = "decimal(18,2)")]
+        public decimal? RequestedAmount { get; set; }
+
+        [Column(TypeName = "decimal(18,2)")]
+        public decimal RefundedAmount { get; set; }
+
         public string? StripeRefundId { get; set; }
+
+        [System.ComponentModel.DataAnnotations.MaxLength(100)]
+        public string? IdempotencyKey { get; set; }
+
+        [System.ComponentModel.DataAnnotations.MaxLength(500)]
+        public string? FailureReason { get; set; }
 
         [ForeignKey("PaymentId")]
         public Payment Payment { get; set; }
