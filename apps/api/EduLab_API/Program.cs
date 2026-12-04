@@ -399,6 +399,24 @@ app.UseAuthorization();
 app.MapControllers();
 app.MapHub<EduLab_API.Hubs.SupportHub>("/hubs/support");
 
+app.MapGet("/health", async (ApplicationDbContext db, CancellationToken cancellationToken) =>
+{
+    using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+    timeoutCts.CancelAfter(TimeSpan.FromSeconds(5));
+
+    try
+    {
+        var canConnect = await db.Database.CanConnectAsync(timeoutCts.Token);
+        return canConnect
+            ? Results.Ok(new { status = "Healthy", database = "Connected" })
+            : Results.Json(new { status = "Unhealthy", database = "Unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+    catch
+    {
+        return Results.Json(new { status = "Unhealthy", database = "Unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+}).AllowAnonymous();
+
 // Scalar endpoints
 app.MapOpenApi();
 app.MapScalarApiReference(options =>
