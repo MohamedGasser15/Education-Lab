@@ -70,7 +70,11 @@ namespace EduLab_Application.Services
                 var result = _mapper.Map<SiteSettingsDTO>(settings);
                 if (_cache != null && result != null)
                 {
-                    _cache.Set(CacheKey, result, CacheDuration);
+                    _cache.Set(CacheKey, result, new MemoryCacheEntryOptions
+                    {
+                        AbsoluteExpirationRelativeToNow = CacheDuration,
+                        Size = 1
+                    });
                 }
                 return result;
             }

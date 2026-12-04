@@ -1,3 +1,4 @@
+using EduLab_Contracts.DTOs.Profile;
 using AutoMapper;
 using EduLab_Application.DTOs.Course;
 using EduLab_Application.DTOs.Profile;
@@ -174,12 +175,14 @@ public class ProfileServiceTests
         var profile = await _service.GetInstructorProfileAsync("ins-1", 2);
 
         Assert.NotNull(profile);
+        if (profile is null) return;
         Assert.Equal(2, profile.Subjects.Count);
         var cert = Assert.Single(profile.Certificates);
         Assert.Equal("AWS Certified", cert.Name);
         Assert.Equal("Amazon", cert.Issuer);
         Assert.Equal(2021, cert.Year);
-        Assert.Equal(2, profile.Courses.Count);
+        Assert.NotNull(profile.Courses);
+        Assert.Equal(2, profile.Courses!.Count);
     }
 
     [Fact]

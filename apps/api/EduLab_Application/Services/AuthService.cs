@@ -220,6 +220,13 @@ namespace EduLab_Application.Services
                     throw new SecurityTokenException("User not found");
                 }
 
+                if (user.IsBanned || await _userManager.IsLockedOutAsync(user))
+                {
+                    _logger.LogWarning("Blocked token refresh attempt for banned or locked user {UserId}", userId);
+                    await _refreshTokenRepository.RevokeAllRefreshTokensAsync(userId);
+                    throw new SecurityTokenException("Account is banned or locked.");
+                }
+
                 // Generate new tokens
                 var newAccessToken = await _tokenService.GenerateAccessToken(user);
                 var newRefreshToken = _tokenService.GenerateRefreshToken();

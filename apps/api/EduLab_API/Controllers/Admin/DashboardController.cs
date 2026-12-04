@@ -14,7 +14,7 @@ namespace EduLab_API.Controllers.Admin
     /// </summary>
     [Route("api/admin/dashboard")]
     [ApiController]
-    [Authorize(Policy = "AdminArea")]
+    [Authorize(Policy = "ViewDashboard")]
     public class DashboardController : ControllerBase
     {
         private readonly IDashboardService _dashboardService;
@@ -54,7 +54,7 @@ namespace EduLab_API.Controllers.Admin
                 return StatusCode(500, new
                 {
                     message = "An error occurred while retrieving dashboard data",
-                    error = ex.Message
+                    error = "Unexpected server error"
                 });
             }
         }

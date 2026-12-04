@@ -1,4 +1,5 @@
-﻿using EduLab_Application.ServiceInterfaces;
+using EduLab_Contracts.DTOs.Profile;
+using EduLab_Application.ServiceInterfaces;
 using EduLab_Application.DTOs.Profile;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -212,7 +213,7 @@ namespace EduLab_API.Controllers.Learner
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error occurred in {OperationName} for user ID: {UserId}", operationName, profileImageDto.UserId);
-                return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
+                return StatusCode(StatusCodes.Status500InternalServerError, new { message = "Unexpected server error" });
             }
         }
         #endregion
@@ -452,7 +453,7 @@ namespace EduLab_API.Controllers.Learner
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error occurred in {OperationName} for user ID: {UserId}", operationName, profileImageDto.UserId);
-                return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
+                return StatusCode(StatusCodes.Status500InternalServerError, new { message = "Unexpected server error" });
             }
         }
         #endregion

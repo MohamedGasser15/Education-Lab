@@ -8,6 +8,8 @@ namespace EduLab_Application.DTOs.Payment
         public int PaymentId { get; set; }
 
         public string Reason { get; set; }
+
+        public decimal? Amount { get; set; }
     }
 
     public class RefundResponseDto

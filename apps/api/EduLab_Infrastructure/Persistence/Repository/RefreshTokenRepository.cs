@@ -3,6 +3,9 @@ using EduLab_Domain.IRepository;
 using EduLab_Infrastructure.DB;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.IdentityModel.Tokens;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace EduLab_Infrastructure.Persistence.Repositories
 {
@@ -55,7 +58,7 @@ namespace EduLab_Infrastructure.Persistence.Repositories
                 var token = new RefreshToken
                 {
                     UserId = userId,
-                    Token = refreshToken,
+                    Token = HashToken(refreshToken),
                     Expiry = expiry,
                     CreatedAt = DateTime.UtcNow,
                     IsRevoked = false
@@ -103,9 +106,10 @@ namespace EduLab_Infrastructure.Persistence.Repositories
 
                 _logger.LogInformation("Validating refresh token for user {UserId}", userId);
 
+                var hashed = HashToken(refreshToken);
                 var token = await _context.RefreshTokens
                     .Where(rt => rt.UserId == userId &&
-                                rt.Token == refreshToken &&
+                                rt.Token == hashed &&
                                 rt.Expiry > DateTime.UtcNow &&
                                 !rt.IsRevoked)
                     .FirstOrDefaultAsync();
@@ -159,22 +163,94 @@ namespace EduLab_Infrastructure.Persistence.Repositories
                 if (newExpiry <= DateTime.UtcNow)
                     throw new ArgumentException("New expiry date must be in the future.", nameof(newExpiry));
 
-                _logger.LogInformation("Updating refresh token for user {UserId}", userId);
+                _logger.LogInformation("Rotating refresh token for user {UserId}", userId);
 
+                var hashedOld = HashToken(oldRefreshToken);
+                var hashedNew = HashToken(newRefreshToken);
+                var now = DateTime.UtcNow;
 
-                var newToken = new RefreshToken
+                if (_context.Database.IsRelational())
                 {
-                    UserId = userId,
-                    Token = newRefreshToken,
-                    Expiry = newExpiry,
-                    CreatedAt = DateTime.UtcNow,
-                    IsRevoked = false
-                };
+                    await using var tx = await _context.Database.BeginTransactionAsync();
+                    var rowsAffected = await _context.RefreshTokens
+                        .Where(rt => rt.UserId == userId &&
+                                     rt.Token == hashedOld &&
+                                     !rt.IsRevoked &&
+                                     rt.Expiry > now)
+                        .ExecuteUpdateAsync(s => s.SetProperty(rt => rt.IsRevoked, true));
 
-                _context.RefreshTokens.Add(newToken);
-                await _context.SaveChangesAsync();
+                    if (rowsAffected == 0)
+                    {
+                        var wasAlreadyRevoked = await _context.RefreshTokens
+                            .AnyAsync(rt => rt.UserId == userId &&
+                                            rt.Token == hashedOld &&
+                                            rt.IsRevoked);
 
-                _logger.LogInformation("Refresh token updated successfully for user {UserId}", userId);
+                        if (wasAlreadyRevoked)
+                        {
+                            _logger.LogWarning("Refresh token reuse detected for user {UserId}. Revoking all sessions.", userId);
+                            await _context.RefreshTokens
+                                .Where(rt => rt.UserId == userId && !rt.IsRevoked)
+                                .ExecuteUpdateAsync(s => s.SetProperty(rt => rt.IsRevoked, true));
+                            await tx.CommitAsync();
+                            throw new SecurityTokenException("Refresh token reuse detected. All sessions have been revoked.");
+                        }
+
+                        throw new SecurityTokenException("Invalid or expired refresh token.");
+                    }
+
+                    _context.RefreshTokens.Add(new RefreshToken
+                    {
+                        UserId = userId,
+                        Token = hashedNew,
+                        Expiry = newExpiry,
+                        CreatedAt = now,
+                        IsRevoked = false
+                    });
+                    await _context.SaveChangesAsync();
+                    await tx.CommitAsync();
+                }
+                else
+                {
+                    var existing = await _context.RefreshTokens
+                        .FirstOrDefaultAsync(rt => rt.UserId == userId &&
+                                                   rt.Token == hashedOld);
+
+                    if (existing == null)
+                        throw new SecurityTokenException("Invalid refresh token.");
+
+                    if (existing.IsRevoked)
+                    {
+                        _logger.LogWarning("Refresh token reuse detected for user {UserId}. Revoking all sessions.", userId);
+                        var activeTokens = await _context.RefreshTokens
+                            .Where(rt => rt.UserId == userId && !rt.IsRevoked)
+                            .ToListAsync();
+                        foreach (var active in activeTokens)
+                            active.IsRevoked = true;
+                        await _context.SaveChangesAsync();
+                        throw new SecurityTokenException("Refresh token reuse detected. All sessions have been revoked.");
+                    }
+
+                    if (existing.Expiry <= now)
+                    {
+                        existing.IsRevoked = true;
+                        await _context.SaveChangesAsync();
+                        throw new SecurityTokenException("Refresh token has expired.");
+                    }
+
+                    existing.IsRevoked = true;
+                    _context.RefreshTokens.Add(new RefreshToken
+                    {
+                        UserId = userId,
+                        Token = hashedNew,
+                        Expiry = newExpiry,
+                        CreatedAt = now,
+                        IsRevoked = false
+                    });
+                    await _context.SaveChangesAsync();
+                }
+
+                _logger.LogInformation("Refresh token rotated successfully for user {UserId}", userId);
             }
             catch (ArgumentException ex)
             {
@@ -213,8 +289,9 @@ namespace EduLab_Infrastructure.Persistence.Repositories
 
                 _logger.LogInformation("Revoking refresh token for user {UserId}", userId);
 
+                var hashed = HashToken(refreshToken);
                 var token = await _context.RefreshTokens
-                    .Where(rt => rt.UserId == userId && rt.Token == refreshToken)
+                    .Where(rt => rt.UserId == userId && rt.Token == hashed)
                     .FirstOrDefaultAsync();
 
                 if (token != null)
@@ -244,6 +321,9 @@ namespace EduLab_Infrastructure.Persistence.Repositories
                 throw;
             }
         }
+
+        private static string HashToken(string rawToken) =>
+            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(rawToken)));
 
         /// <summary>
         /// Revokes all refresh tokens for the specified user.

@@ -53,6 +53,8 @@ namespace EduLab_Infrastructure.DB
         public DbSet<SupportMessage> SupportMessages { get; set; }
         public DbSet<Coupon> Coupons { get; set; }
         public DbSet<CouponUsage> CouponUsages { get; set; }
+        public DbSet<CheckoutTransaction> CheckoutTransactions { get; set; }
+        public DbSet<ProcessedStripeEvent> ProcessedStripeEvents { get; set; }
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
@@ -99,13 +101,35 @@ namespace EduLab_Infrastructure.DB
                 .HasOne(p => p.User)
                 .WithMany()
                 .HasForeignKey(p => p.UserId)
-                .OnDelete(DeleteBehavior.Cascade);
+                .OnDelete(DeleteBehavior.Restrict);
 
             modelBuilder.Entity<Payment>()
                 .HasOne(p => p.Course)
                 .WithMany(c => c.Payments)
                 .HasForeignKey(p => p.CourseId)
-                .OnDelete(DeleteBehavior.Cascade);
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<Payment>(entity =>
+            {
+                entity.Property(p => p.Amount).HasPrecision(18, 2);
+                entity.Property(p => p.DiscountAmount).HasPrecision(18, 2);
+                entity.Property(p => p.RefundedAmount).HasPrecision(18, 2);
+                entity.HasIndex(p => new { p.PaymentIntentId, p.CourseId })
+                    .IsUnique()
+                    .HasFilter("[PaymentIntentId] IS NOT NULL");
+                entity.ToTable(t =>
+                {
+                    t.HasCheckConstraint("CK_Payments_Amount_NonNegative", "[Amount] >= 0");
+                    t.HasCheckConstraint("CK_Payments_RefundedAmount_NonNegative", "[RefundedAmount] >= 0");
+                    t.HasCheckConstraint("CK_Payments_RefundedAmount_Lte_Amount", "[RefundedAmount] <= [Amount]");
+                });
+            });
+
+            modelBuilder.Entity<Course>(entity =>
+            {
+                entity.Property(c => c.Price).HasPrecision(18, 2);
+                entity.Property(c => c.Discount).HasPrecision(18, 2);
+            });
 
             modelBuilder.Entity<RefundRequest>()
                 .HasOne(r => r.Payment)
@@ -117,7 +141,12 @@ namespace EduLab_Infrastructure.DB
                 .HasOne(r => r.User)
                 .WithMany()
                 .HasForeignKey(r => r.UserId)
-                .OnDelete(DeleteBehavior.Cascade);
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<RefundRequest>()
+                .HasIndex(r => r.PaymentId)
+                .IsUnique()
+                .HasFilter("[Status] IN ('pending', 'processing')");
 
 
             modelBuilder.Entity<Review>()
@@ -202,9 +231,10 @@ namespace EduLab_Infrastructure.DB
                 .HasIndex(r => new { r.ReporterId, r.Type, r.TargetId })
                 .IsUnique();
 
-            // Performance Composite Indexes
+            // Performance Composite & Integrity Indexes
             modelBuilder.Entity<Enrollment>()
-                .HasIndex(e => new { e.UserId, e.CourseId });
+                .HasIndex(e => new { e.UserId, e.CourseId })
+                .IsUnique();
 
             modelBuilder.Entity<Wishlist>()
                 .HasIndex(w => new { w.UserId, w.CourseId });
@@ -215,6 +245,15 @@ namespace EduLab_Infrastructure.DB
             modelBuilder.Entity<Course>()
                 .HasIndex(c => new { c.Status, c.CreatedAt });
 
+            modelBuilder.Entity<Course>()
+                .HasIndex(c => new { c.InstructorId, c.CreatedAt });
+
+            modelBuilder.Entity<Payment>()
+                .HasIndex(p => new { p.UserId, p.PaidAt });
+
+            modelBuilder.Entity<RefundRequest>()
+                .HasIndex(r => new { r.Status, r.CreatedAt });
+
             modelBuilder.Entity<Rating>()
                 .HasIndex(r => new { r.CourseId, r.UserId });
 
@@ -222,8 +261,43 @@ namespace EduLab_Infrastructure.DB
                 .HasIndex(cp => new { cp.EnrollmentId, cp.LectureId });
 
             // Coupon Configurations
-            modelBuilder.Entity<Coupon>()
-                .HasIndex(c => c.Code)
+            modelBuilder.Entity<Coupon>(entity =>
+            {
+                entity.HasIndex(c => c.Code).IsUnique();
+                entity.ToTable(t =>
+                {
+                    t.HasCheckConstraint("CK_Coupons_DiscountValue_NonNegative", "[DiscountValue] >= 0");
+                    t.HasCheckConstraint("CK_Coupons_TimesUsed_NonNegative", "[TimesUsed] >= 0");
+                    t.HasCheckConstraint("CK_Coupons_Percentage_Range", "[DiscountType] <> 1 OR ([DiscountValue] > 0 AND [DiscountValue] <= 100)");
+                });
+            });
+
+            modelBuilder.Entity<CouponUsage>()
+                .HasIndex(cu => new { cu.CouponId, cu.PaymentIntentId })
+                .IsUnique()
+                .HasFilter("[PaymentIntentId] IS NOT NULL");
+
+            modelBuilder.Entity<CheckoutTransaction>(entity =>
+            {
+                entity.HasIndex(ct => ct.ReferenceId).IsUnique();
+                entity.HasIndex(ct => ct.StripePaymentIntentId)
+                    .IsUnique()
+                    .HasFilter("[StripePaymentIntentId] IS NOT NULL");
+                entity.HasIndex(ct => ct.StripeSessionId)
+                    .IsUnique()
+                    .HasFilter("[StripeSessionId] IS NOT NULL");
+                entity.HasOne(ct => ct.User)
+                    .WithMany()
+                    .HasForeignKey(ct => ct.UserId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(ct => ct.Coupon)
+                    .WithMany()
+                    .HasForeignKey(ct => ct.CouponId)
+                    .OnDelete(DeleteBehavior.SetNull);
+            });
+
+            modelBuilder.Entity<ProcessedStripeEvent>()
+                .HasIndex(e => e.EventId)
                 .IsUnique();
 
             modelBuilder.Entity<Cart>()

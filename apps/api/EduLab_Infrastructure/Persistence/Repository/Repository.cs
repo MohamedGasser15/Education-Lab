@@ -260,6 +260,37 @@ namespace EduLab_Infrastructure.Persistence.Repositories
                 throw;
             }
         }
+
+        public async Task<List<TResult>> QueryAsync<TResult>(
+            Func<IQueryable<T>, IQueryable<TResult>> queryBuilder,
+            bool isTracking = false,
+            CancellationToken cancellationToken = default)
+        {
+            IQueryable<T> baseQuery = isTracking ? dbSet : dbSet.AsNoTracking();
+            return await queryBuilder(baseQuery).ToListAsync(cancellationToken);
+        }
+
+        public async Task<decimal> SumAsync(
+            Expression<Func<T, decimal>> selector,
+            Expression<Func<T, bool>>? filter = null,
+            CancellationToken cancellationToken = default)
+        {
+            IQueryable<T> query = dbSet.AsNoTracking();
+            if (filter != null)
+                query = query.Where(filter);
+            return await query.SumAsync(selector, cancellationToken);
+        }
+
+        public async Task<int> DistinctCountAsync<TKey>(
+            Expression<Func<T, TKey>> selector,
+            Expression<Func<T, bool>>? filter = null,
+            CancellationToken cancellationToken = default)
+        {
+            IQueryable<T> query = dbSet.AsNoTracking();
+            if (filter != null)
+                query = query.Where(filter);
+            return await query.Select(selector).Distinct().CountAsync(cancellationToken);
+        }
         #endregion
 
         #region Create Operations
@@ -301,6 +332,7 @@ namespace EduLab_Infrastructure.Persistence.Repositories
                 throw;
             }
         }
+
         #endregion
 
         #region Delete Operations

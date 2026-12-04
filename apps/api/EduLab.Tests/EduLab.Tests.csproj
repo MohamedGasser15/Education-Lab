@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
@@ -12,8 +12,9 @@
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
     <PackageReference Include="Moq" Version="4.20.72" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="9.0.5" />
-    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="9.0.5" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.15" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.15" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
   </ItemGroup>
 
   <ItemGroup>
@@ -21,6 +22,21 @@
     <ProjectReference Include="..\EduLab_Domain\EduLab_Domain.csproj" />
     <ProjectReference Include="..\EduLab_Infrastructure\EduLab_Infrastructure.csproj" />
     <ProjectReference Include="..\EduLab_API\EduLab_API.csproj" />
+    <ProjectReference Include="..\..\shared\EduLab_Contracts\EduLab_Contracts.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\..\web\EduLab_MVC\Common\JwtTokenValidator.cs" Link="Links\JwtTokenValidator.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="EduLab_Contracts.DTOs.Category" />
+    <Using Include="EduLab_Contracts.DTOs.Coupon" />
+    <Using Include="EduLab_Contracts.DTOs.Cart" />
+    <Using Include="EduLab_Contracts.DTOs.Wishlist" />
+    <Using Include="EduLab_Contracts.DTOs.Payment" />
+    <Using Include="EduLab_Contracts.DTOs.Rating" />
+    <Using Include="EduLab_Contracts.DTOs.Settings" />
+    <Using Include="EduLab_Contracts.DTOs.Student" />
+  </ItemGroup>
 </Project>

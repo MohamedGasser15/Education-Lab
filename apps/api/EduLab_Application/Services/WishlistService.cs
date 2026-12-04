@@ -1,7 +1,7 @@
-﻿using EduLab_Application.ServiceInterfaces;
+using EduLab_Application.ServiceInterfaces;
 using EduLab_Domain.Entities;
 using EduLab_Domain.IRepository;
-using EduLab_Application.DTOs.Wishlist;
+using EduLab_Contracts.DTOs.Wishlist;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;

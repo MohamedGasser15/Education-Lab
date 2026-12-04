@@ -57,15 +57,31 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="500">If an internal server error occurs</response>
         [HttpGet("all")]
         [ProducesResponseType(typeof(List<HistoryDTO>), 200)]
+        [ProducesResponseType(400)]
         [ProducesResponseType(500)]
-        [Authorize(Policy = "AdminArea")]
-        public async Task<ActionResult<List<HistoryDTO>>> GetAllHistory(CancellationToken cancellationToken = default)
+        [Authorize(Policy = "ViewSystemHistory")]
+        public async Task<ActionResult<List<HistoryDTO>>> GetAllHistory(
+            [FromQuery] int? page = null,
+            [FromQuery] int? pageSize = null,
+            CancellationToken cancellationToken = default)
         {
             try
             {
+                if ((page.HasValue && page.Value < 1) || (pageSize.HasValue && pageSize.Value < 1))
+                {
+                    return BadRequest(new { message = "Page and pageSize must be positive integers." });
+                }
+
                 _logger.LogInformation("Getting all history logs");
 
                 var logs = await _historyService.GetAllHistoryAsync(cancellationToken);
+                if (page.HasValue || pageSize.HasValue)
+                {
+                    var currentPage = page ?? 1;
+                    var effectivePageSize = Math.Clamp(pageSize ?? 25, 1, 100);
+                    return Ok(logs.Skip((currentPage - 1) * effectivePageSize).Take(effectivePageSize).ToList());
+                }
+
                 return Ok(logs);
             }
             catch (Exception ex)
@@ -74,7 +90,7 @@ namespace EduLab_API.Controllers.Admin
                 return StatusCode(500, new
                 {
                     message = "An internal server error occurred while retrieving history logs",
-                    error = ex.Message
+                    error = "Unexpected server error"
                 });
             }
         }
@@ -89,6 +105,7 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="404">If no logs found for the user</response>
         /// <response code="500">If an internal server error occurs</response>
         [HttpGet("MyHistory")]
+        [Authorize]
         [ProducesResponseType(typeof(List<HistoryDTO>), 200)]
         [ProducesResponseType(401)]
         [ProducesResponseType(404)]
@@ -124,7 +141,7 @@ namespace EduLab_API.Controllers.Admin
                 return StatusCode(500, new
                 {
                     message = "An error occurred while retrieving user history logs",
-                    error = ex.Message
+                    error = "Unexpected server error"
                 });
             }
         }
@@ -139,6 +156,7 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="400">If user ID is invalid</response>
         /// <response code="500">If an internal server error occurs</response>
         [HttpGet("user/{userId}")]
+        [Authorize(Policy = "ViewSystemHistory")]
         [ProducesResponseType(typeof(List<HistoryDTO>), 200)]
         [ProducesResponseType(400)]
         [ProducesResponseType(500)]
@@ -164,7 +182,7 @@ namespace EduLab_API.Controllers.Admin
                 return StatusCode(500, new
                 {
                     message = $"An error occurred while retrieving history logs for user {userId}",
-                    error = ex.Message
+                    error = "Unexpected server error"
                 });
             }
         }
@@ -216,7 +234,7 @@ namespace EduLab_API.Controllers.Admin
                 return StatusCode(500, new
                 {
                     message = "An error occurred while logging the operation",
-                    error = ex.Message
+                    error = "Unexpected server error"
                 });
             }
         }

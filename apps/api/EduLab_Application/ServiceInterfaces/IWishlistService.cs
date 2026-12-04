@@ -1,4 +1,4 @@
-﻿using EduLab_Application.DTOs.Wishlist;
+using EduLab_Contracts.DTOs.Wishlist;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;

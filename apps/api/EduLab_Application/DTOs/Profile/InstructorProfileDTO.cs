@@ -1,4 +1,5 @@
-﻿using EduLab_Application.DTOs.Course;
+using EduLab_Contracts.DTOs.Profile;
+using EduLab_Application.DTOs.Course;
 using System;
 using System.Collections.Generic;
 using System.Linq;

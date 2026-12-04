@@ -4,7 +4,7 @@ using EduLab_Domain.Entities;
 using EduLab_Domain.IRepository;
 using EduLab_Application.Common;
 using EduLab_Application.DTOs.Notification;
-using EduLab_Application.DTOs.Student;
+using EduLab_Contracts.DTOs.Student;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -34,6 +34,7 @@ namespace EduLab_Application.Services
         private readonly IStudentRepository _studentRepository;
         private readonly IPushNotificationService _pushNotificationService;
         private readonly IEnrollmentRepository? _enrollmentRepository;
+        private readonly INotificationBulkService _bulkService;
         #endregion
 
         #region Constructor
@@ -49,7 +50,8 @@ namespace EduLab_Application.Services
             UserManager<ApplicationUser> userManager,
             IStudentRepository studentRepository,
             IPushNotificationService pushNotificationService,
-            IEnrollmentRepository? enrollmentRepository = null)
+            IEnrollmentRepository? enrollmentRepository = null,
+            INotificationBulkService? bulkService = null)
         {
             _notificationRepository = notificationRepository ?? throw new ArgumentNullException(nameof(notificationRepository));
             _mapper = mapper ?? throw new ArgumentNullException(nameof(mapper));
@@ -60,6 +62,13 @@ namespace EduLab_Application.Services
             _studentRepository = studentRepository;
             _pushNotificationService = pushNotificationService ?? throw new ArgumentNullException(nameof(pushNotificationService));
             _enrollmentRepository = enrollmentRepository;
+            _bulkService = bulkService ?? new NotificationBulkService(
+                studentRepository,
+                userManager,
+                emailSender,
+                emailTemplateService,
+                logger,
+                (dto, ct) => CreateNotificationAsync(dto, ct));
         }
         #endregion
 
@@ -627,401 +636,25 @@ namespace EduLab_Application.Services
         }
         #endregion
 
-        #region Public Methods - Admin Notifications
-        /// <summary>
-        /// Sends bulk notifications to targeted users
-        /// </summary>
-        public async Task<BulkNotificationResultDto> SendBulkNotificationAsync(AdminNotificationRequestDto request)
-        {
-            const string operationName = nameof(SendBulkNotificationAsync);
-            using var activity = Activity.Current?.Source.StartActivity(operationName);
+        #region Public Methods - Admin & Instructor Bulk Notifications (Delegated to INotificationBulkService)
+        public Task<BulkNotificationResultDto> SendBulkNotificationAsync(AdminNotificationRequestDto request)
+            => _bulkService.SendBulkNotificationAsync(request);
 
-            var result = new BulkNotificationResultDto();
-            var errors = new List<string>();
+        public Task<List<string>> GetUsersByTargetAsync(NotificationTargetDto target)
+            => _bulkService.GetUsersByTargetAsync(target);
 
-            try
-            {
-                _logger.LogInformation("Starting bulk notification for target: {Target}", request.Target);
+        public Task<BulkNotificationResultDto> SendInstructorNotificationAsync(InstructorNotificationRequestDto request, string instructorId)
+            => _bulkService.SendInstructorNotificationAsync(request, instructorId);
 
-                // Validate the basic data
-                if (string.IsNullOrWhiteSpace(request.Title))
-                {
-                    errors.Add("عنوان الإشعار مطلوب");
-                }
-
-                if (string.IsNullOrWhiteSpace(request.Message))
-                {
-                    errors.Add("محتوى الإشعار مطلوب");
-                }
-
-                if (errors.Any())
-                {
-                    result.Errors = errors;
-                    return result;
-                }
-
-                // Get target users
-                var userIds = await GetUsersByTargetAsync(request.Target);
-                result.TotalUsers = userIds.Count;
-
-                _logger.LogInformation("Found {Count} users for notification", result.TotalUsers);
-
-                if (result.TotalUsers == 0)
-                {
-                    errors.Add("لم يتم العثور على مستخدمين مستهدفين");
-                    result.Errors = errors;
-                    return result;
-                }
-
-                // Send notifications
-                if (request.SendNotification && userIds.Any())
-                {
-                    _logger.LogInformation("Sending {Count} notifications", userIds.Count);
-                    var notificationResults = await SendNotificationsToUsers(userIds, request, errors);
-                    result.NotificationsSent = notificationResults.SuccessCount;
-                    result.FailedNotifications = notificationResults.FailedCount;
-                }
-
-                // Send emails
-                if (request.SendEmail && userIds.Any())
-                {
-                    _logger.LogInformation("Sending {Count} emails", userIds.Count);
-                    var emailResults = await SendEmailsToUsers(userIds, request, errors);
-                    result.EmailsSent = emailResults.SuccessCount;
-                    result.FailedEmails = emailResults.FailedCount;
-                }
-
-                result.Errors = errors;
-
-                _logger.LogInformation("Bulk notification completed. Total: {Total}, Notifications: {Notifications}, Emails: {Emails}",
-                    result.TotalUsers, result.NotificationsSent, result.EmailsSent);
-
-                return result;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error in bulk notification process");
-                errors.Add($"خطأ في عملية الإرسال: {ex.Message}");
-                result.Errors = errors;
-                return result;
-            }
-        }
-
-        /// <summary>
-        /// Gets users by target criteria for admin notifications
-        /// </summary>
-        public async Task<List<string>> GetUsersByTargetAsync(NotificationTargetDto target)
-        {
-            const string operationName = nameof(GetUsersByTargetAsync);
-            using var activity = Activity.Current?.Source.StartActivity(operationName);
-
-            try
-            {
-                _logger.LogInformation("Getting users for target: {Target}", target);
-
-                List<string> userIds = new List<string>();
-
-                switch (target)
-                {
-                    case NotificationTargetDto.StudentsOnly:
-                        // Get all users in the Student role
-                        var students = await _userManager.GetUsersInRoleAsync("Student");
-                        userIds = students.Select(u => u.Id).ToList();
-                        _logger.LogInformation("Found {Count} students", students.Count);
-                        break;
-
-                    case NotificationTargetDto.InstructorsOnly:
-                        // Get all users in the Instructor role
-                        var instructors = await _userManager.GetUsersInRoleAsync("Instructor");
-                        userIds = instructors.Select(u => u.Id).ToList();
-                        _logger.LogInformation("Found {Count} instructors", instructors.Count);
-                        break;
-
-                    case NotificationTargetDto.AllUsers:
-                    default:
-                        // All users
-                        var allUsers = await _userManager.Users.ToListAsync();
-                        userIds = allUsers.Select(u => u.Id).ToList();
-                        _logger.LogInformation("Found {Count} total users", allUsers.Count);
-                        break;
-                }
-
-                return userIds;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error getting users by target {Target}", target);
-                return new List<string>();
-            }
-        }
-        #endregion
-
-        #region Instructor Notification Methods
-
-        /// <summary>
-        /// Sends notifications and/or emails from an instructor to their students
-        /// </summary>
-        /// <param name="request">The notification request details</param>
-        /// <param name="instructorId">Unique identifier of the instructor</param>
-        /// <returns>Result with sent and failed counts</returns>
-        public async Task<BulkNotificationResultDto> SendInstructorNotificationAsync(InstructorNotificationRequestDto request, string instructorId)
-        {
-            const string operationName = nameof(SendInstructorNotificationAsync);
-            using var activity = Activity.Current?.Source.StartActivity(operationName);
-
-            var result = new BulkNotificationResultDto();
-            var errors = new List<string>();
-
-            try
-            {
-                _logger.LogInformation("Starting instructor notification for instructor: {InstructorId}", instructorId);
-
-                // Validate the basic data
-                if (string.IsNullOrWhiteSpace(request.Title))
-                {
-                    errors.Add("عنوان الإشعار مطلوب");
-                }
-
-                if (string.IsNullOrWhiteSpace(request.Message))
-                {
-                    errors.Add("محتوى الإشعار مطلوب");
-                }
-
-                if (errors.Any())
-                {
-                    result.Errors = errors;
-                    return result;
-                }
-
-                // Verify that the students belong to the instructor
-                if (request.StudentIds != null && request.StudentIds.Any())
-                {
-                    var isValid = await _studentRepository.ValidateStudentsBelongToInstructorAsync(instructorId, request.StudentIds);
-                    if (!isValid)
-                    {
-                        errors.Add("بعض الطلاب المحددين لا ينتمون لدوراتك");
-                        result.Errors = errors;
-                        return result;
-                    }
-                }
-
-                // Get the targeted students
-                List<string> studentIds;
-                if (request.StudentIds != null && request.StudentIds.Any())
-                {
-                    studentIds = request.StudentIds;
-                }
-                else
-                {
-                    // Send to all students
-                    var allStudents = await _studentRepository.GetStudentsByInstructorAsync(instructorId);
-                    studentIds = allStudents.Select(s => s.Id).ToList();
-                }
-
-                result.TotalUsers = studentIds.Count;
-
-                _logger.LogInformation("Found {Count} students for notification", result.TotalUsers);
-
-                if (result.TotalUsers == 0)
-                {
-                    errors.Add("لم يتم العثور على طلاب مستهدفين");
-                    result.Errors = errors;
-                    return result;
-                }
-
-                // Send the notifications
-                if (request.SendNotification && studentIds.Any())
-                {
-                    _logger.LogInformation("Sending {Count} notifications", studentIds.Count);
-                    var notificationResults = await SendNotificationsToStudents(studentIds, request, instructorId, errors);
-                    result.NotificationsSent = notificationResults.SuccessCount;
-                    result.FailedNotifications = notificationResults.FailedCount;
-                }
-
-                // Send the emails
-                if (request.SendEmail && studentIds.Any())
-                {
-                    _logger.LogInformation("Sending {Count} emails", studentIds.Count);
-                    var emailResults = await SendEmailsToStudents(studentIds, request, instructorId, errors);
-                    result.EmailsSent = emailResults.SuccessCount;
-                    result.FailedEmails = emailResults.FailedCount;
-                }
-
-                result.Errors = errors;
-
-                _logger.LogInformation("Instructor notification completed. Total: {Total}, Notifications: {Notifications}, Emails: {Emails}",
-                    result.TotalUsers, result.NotificationsSent, result.EmailsSent);
-
-                return result;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error in instructor notification process for instructor {InstructorId}", instructorId);
-                errors.Add($"خطأ في عملية الإرسال: {ex.Message}");
-                result.Errors = errors;
-                return result;
-            }
-        }
-
-        /// <summary>
-        /// Retrieves students for notification with selection flag
-        /// </summary>
-        public async Task<List<StudentNotificationDto>> GetInstructorStudentsForNotificationAsync(
+        public Task<List<StudentNotificationDto>> GetInstructorStudentsForNotificationAsync(
             string instructorId,
-            List<string> selectedStudentIds = null)
-        {
-            const string operationName = nameof(GetInstructorStudentsForNotificationAsync);
+            List<string>? selectedStudentIds = null)
+            => _bulkService.GetInstructorStudentsForNotificationAsync(instructorId, selectedStudentIds);
 
-            try
-            {
-                _logger.LogInformation("Getting students for notification for instructor: {InstructorId}", instructorId);
-
-                // 1. Fetch the students as entities from the repository
-                var students = await _studentRepository.GetStudentsForNotificationAsync(instructorId);
-
-                // 2. Map them to DTOs, setting IsSelected based on selectedStudentIds
-                var studentDtos = students.Select(s => new StudentNotificationDto
-                {
-                    StudentId = s.Id,
-                    FullName = s.FullName,
-                    Email = s.Email,
-                    ProfileImageUrl = s.ProfileImageUrl,
-                    IsSelected = selectedStudentIds != null && selectedStudentIds.Contains(s.Id)
-                }).ToList();
-
-                _logger.LogInformation("Successfully retrieved {Count} students for notification", studentDtos.Count);
-                return studentDtos;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error getting students for notification for instructor: {InstructorId}", instructorId);
-                throw;
-            }
-        }
-
-        /// <summary>
-        /// Retrieves notification summary for instructor
-        /// </summary>
-        public async Task<InstructorNotificationSummaryDto> GetInstructorNotificationSummaryAsync(
+        public Task<InstructorNotificationSummaryDto> GetInstructorNotificationSummaryAsync(
             string instructorId,
-            List<string> selectedStudentIds = null)
-        {
-            const string operationName = nameof(GetInstructorNotificationSummaryAsync);
-
-            try
-            {
-                _logger.LogInformation("Getting notification summary for instructor: {InstructorId}", instructorId);
-
-                // 1. Get the total number of students from the repository (without DTOs)
-                var totalStudents = await _studentRepository.GetTotalStudentsByInstructorAsync(instructorId);
-
-                // 2. Build the required DTO
-                var summary = new InstructorNotificationSummaryDto
-                {
-                    TotalStudents = totalStudents,
-                    SelectedStudents = selectedStudentIds?.Count ?? 0,
-                    SendToAll = selectedStudentIds == null || !selectedStudentIds.Any()
-                };
-
-                _logger.LogInformation("Successfully retrieved notification summary for instructor: {InstructorId}", instructorId);
-                return summary;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error getting notification summary for instructor: {InstructorId}", instructorId);
-                throw;
-            }
-        }
-
-        private async Task<(int SuccessCount, int FailedCount)> SendNotificationsToStudents(
-            List<string> studentIds, InstructorNotificationRequestDto request, string instructorId, List<string> errors)
-        {
-            const string operationName = nameof(SendNotificationsToStudents);
-            using var activity = Activity.Current?.Source.StartActivity(operationName);
-
-            int successCount = 0;
-            int failedCount = 0;
-
-            _logger.LogInformation("Starting to send notifications to {Count} students", studentIds.Count);
-
-            foreach (var studentId in studentIds)
-            {
-                try
-                {
-                    var createNotificationDto = new CreateNotificationDto
-                    {
-                        Title = request.Title.Trim(),
-                        Message = request.Message.Trim(),
-                        Type = request.Type,
-                        UserId = studentId,
-                        RelatedEntityType = "InstructorNotification",
-                        RelatedEntityId = instructorId
-                    };
-
-                    await CreateNotificationAsync(createNotificationDto);
-                    successCount++;
-
-                    if (successCount % 10 == 0)
-                    {
-                        _logger.LogInformation("Sent {Count} notifications so far", successCount);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Failed to send notification to student {StudentId}", studentId);
-                    errors.Add($"فشل إرسال إشعار للطالب {studentId}: {ex.Message}");
-                    failedCount++;
-                }
-            }
-
-            _logger.LogInformation("Completed sending notifications. Success: {Success}, Failed: {Failed}", successCount, failedCount);
-            return (successCount, failedCount);
-        }
-
-        private async Task<(int SuccessCount, int FailedCount)> SendEmailsToStudents(
-            List<string> studentIds, InstructorNotificationRequestDto request, string instructorId, List<string> errors)
-        {
-            const string operationName = nameof(SendEmailsToStudents);
-            using var activity = Activity.Current?.Source.StartActivity(operationName);
-
-            int successCount = 0;
-            int failedCount = 0;
-
-            _logger.LogInformation("Starting to send emails to {Count} students", studentIds.Count);
-
-            var users = await _userManager.Users
-                .Where(u => studentIds.Contains(u.Id) && !string.IsNullOrEmpty(u.Email))
-                .ToListAsync();
-
-            _logger.LogInformation("Found {Count} students with email addresses", users.Count);
-
-            var instructor = await _userManager.FindByIdAsync(instructorId);
-
-            foreach (var user in users)
-            {
-                try
-                {
-                    var emailContent = _emailTemplateService.GenerateInstructorNotificationEmail(user, request, instructor, user.PreferredLanguage ?? "en");
-                    await _emailSender.SendEmailAsync(user.Email, request.Title.Trim(), emailContent);
-                    successCount++;
-
-                    if (successCount % 10 == 0)
-                    {
-                        _logger.LogInformation("Sent {Count} emails so far", successCount);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Failed to send email to student {Email}", user.Email);
-                    errors.Add($"فشل إرسال بريد إلكتروني لـ {user.Email}: {ex.Message}");
-                    failedCount++;
-                }
-            }
-
-            _logger.LogInformation("Completed sending emails. Success: {Success}, Failed: {Failed}", successCount, failedCount);
-            return (successCount, failedCount);
-        }
-
+            List<string>? selectedStudentIds = null)
+            => _bulkService.GetInstructorNotificationSummaryAsync(instructorId, selectedStudentIds);
         #endregion
 
         #region Private Methods
@@ -1108,98 +741,6 @@ namespace EduLab_Application.Services
                 NotificationTypeDto.Reminder => ("fas fa-bell", "bg-red-100 dark:bg-red-900 text-red-600 dark:text-red-400"),
                 _ => ("fas fa-bell", "bg-gray-100 dark:bg-gray-900 text-gray-600 dark:text-gray-400")
             };
-        }
-
-        /// <summary>
-        /// Sends notifications to multiple users
-        /// </summary>
-        private async Task<(int SuccessCount, int FailedCount)> SendNotificationsToUsers(
-            List<string> userIds, AdminNotificationRequestDto request, List<string> errors)
-        {
-            const string operationName = nameof(SendNotificationsToUsers);
-            using var activity = Activity.Current?.Source.StartActivity(operationName);
-
-            int successCount = 0;
-            int failedCount = 0;
-
-            _logger.LogInformation("Starting to send notifications to {Count} users", userIds.Count);
-
-            foreach (var userId in userIds)
-            {
-                try
-                {
-                    var createNotificationDto = new CreateNotificationDto
-                    {
-                        Title = request.Title.Trim(),
-                        Message = request.Message.Trim(),
-                        Type = (NotificationTypeDto)request.Type,
-                        UserId = userId,
-                        RelatedEntityType = "AdminNotification",
-                    };
-
-                    await CreateNotificationAsync(createNotificationDto);
-                    successCount++;
-
-                    if (successCount % 10 == 0)
-                    {
-                        _logger.LogInformation("Sent {Count} notifications so far", successCount);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Failed to send notification to user {UserId}", userId);
-                    errors.Add($"فشل إرسال إشعار للمستخدم {userId}: {ex.Message}");
-                    failedCount++;
-                }
-            }
-
-            _logger.LogInformation("Completed sending notifications. Success: {Success}, Failed: {Failed}", successCount, failedCount);
-            return (successCount, failedCount);
-        }
-
-        /// <summary>
-        /// Sends emails to multiple users
-        /// </summary>
-        private async Task<(int SuccessCount, int FailedCount)> SendEmailsToUsers(
-            List<string> userIds, AdminNotificationRequestDto request, List<string> errors)
-        {
-            const string operationName = nameof(SendEmailsToUsers);
-            using var activity = Activity.Current?.Source.StartActivity(operationName);
-
-            int successCount = 0;
-            int failedCount = 0;
-
-            _logger.LogInformation("Starting to send emails to {Count} users", userIds.Count);
-
-            var users = await _userManager.Users
-                .Where(u => userIds.Contains(u.Id) && !string.IsNullOrEmpty(u.Email))
-                .ToListAsync();
-
-            _logger.LogInformation("Found {Count} users with email addresses", users.Count);
-
-            foreach (var user in users)
-            {
-                try
-                {
-                    var emailContent = _emailTemplateService.GenerateAdminNotificationEmail(user, request, user.PreferredLanguage ?? "en");
-                    await _emailSender.SendEmailAsync(user.Email, request.Title.Trim(), emailContent);
-                    successCount++;
-
-                    if (successCount % 10 == 0)
-                    {
-                        _logger.LogInformation("Sent {Count} emails so far", successCount);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Failed to send email to user {Email}", user.Email);
-                    errors.Add($"فشل إرسال بريد إلكتروني لـ {user.Email}: {ex.Message}");
-                    failedCount++;
-                }
-            }
-
-            _logger.LogInformation("Completed sending emails. Success: {Success}, Failed: {Failed}", successCount, failedCount);
-            return (successCount, failedCount);
         }
         #endregion
     }

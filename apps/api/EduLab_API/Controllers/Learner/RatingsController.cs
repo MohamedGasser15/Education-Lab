@@ -58,6 +58,9 @@ namespace EduLab_API.Controllers
 
             try
             {
+                if (page < 1 || pageSize < 1 || pageSize > 100 || (long)(page - 1) * pageSize > int.MaxValue)
+                    return BadRequest("Invalid page or page size");
+
                 _logger.LogInformation("Starting {OperationName} for Course: {CourseId}, Page: {Page}, PageSize: {PageSize}",
                     operationName, courseId, page, pageSize);
 

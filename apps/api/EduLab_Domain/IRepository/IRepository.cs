@@ -39,7 +39,7 @@ namespace EduLab_Domain.IRepository
         /// <param name="isTracking">Whether to enable entity tracking</param>
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>The matching entity</returns>
-        Task<T> GetAsync(
+        Task<T?> GetAsync(
             Expression<Func<T, bool>> filter,
             string? includeProperties = null,
             bool isTracking = false,
@@ -60,6 +60,21 @@ namespace EduLab_Domain.IRepository
         /// <param name="cancellationToken">Cancellation token</param>
         /// <returns>Count of matching entities</returns>
         Task<int> CountAsync(Expression<Func<T, bool>>? filter = null, CancellationToken cancellationToken = default);
+
+        Task<List<TResult>> QueryAsync<TResult>(
+            Func<IQueryable<T>, IQueryable<TResult>> queryBuilder,
+            bool isTracking = false,
+            CancellationToken cancellationToken = default);
+
+        Task<decimal> SumAsync(
+            Expression<Func<T, decimal>> selector,
+            Expression<Func<T, bool>>? filter = null,
+            CancellationToken cancellationToken = default);
+
+        Task<int> DistinctCountAsync<TKey>(
+            Expression<Func<T, TKey>> selector,
+            Expression<Func<T, bool>>? filter = null,
+            CancellationToken cancellationToken = default);
 
         /// <summary>
         /// Adds a new entity

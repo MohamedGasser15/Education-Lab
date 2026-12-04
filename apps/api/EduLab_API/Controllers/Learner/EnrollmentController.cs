@@ -1,5 +1,5 @@
-﻿using EduLab_Application.ServiceInterfaces;
-using EduLab_Application.DTOs.Enrollment;
+using EduLab_Application.ServiceInterfaces;
+using EduLab_Contracts.DTOs.Enrollment;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
@@ -40,7 +40,7 @@ namespace EduLab_API.Controllers.Learner
         /// Retrieves the user ID from the current claims principal
         /// </summary>
         /// <returns>The user ID or null if not authenticated</returns>
-        private string GetUserId()
+        private string? GetUserId()
         {
             return User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         }
@@ -92,7 +92,10 @@ namespace EduLab_API.Controllers.Learner
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-        public async Task<ActionResult<EnrollmentDto>> GetEnrollmentById(int enrollmentId, CancellationToken cancellationToken = default)
+        public async Task<ActionResult<EnrollmentDto>> GetEnrollmentById(
+            int enrollmentId,
+            [FromServices] EduLab_Infrastructure.DB.ApplicationDbContext? db = null,
+            CancellationToken cancellationToken = default)
         {
             try
             {
@@ -106,6 +109,15 @@ namespace EduLab_API.Controllers.Learner
                 if (enrollment == null)
                 {
                     return NotFound();
+                }
+
+                if (db != null && !User.IsInRole(EduLab_Application.Common.Constants.SD.Admin))
+                {
+                    var ownerId = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(
+                        db.Enrollments.Where(e => e.Id == enrollmentId).Select(e => e.UserId),
+                        cancellationToken);
+                    if (!string.Equals(ownerId, userId, StringComparison.Ordinal))
+                        return Forbid();
                 }
 
                 return Ok(enrollment);
@@ -188,9 +200,14 @@ namespace EduLab_API.Controllers.Learner
                 var enrollment = await _enrollmentService.CreateEnrollmentAsync(userId, courseId, cancellationToken);
                 return CreatedAtAction(nameof(GetEnrollmentById), new { enrollmentId = enrollment.Id }, enrollment);
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                _logger.LogWarning(ex, "Unpaid enrollment blocked for course: {CourseId}", courseId);
+                return StatusCode(StatusCodes.Status402PaymentRequired, new { message = ex.Message });
+            }
             catch (InvalidOperationException ex)
             {
-                _logger.LogWarning(ex, "User already enrolled in course: {CourseId}", courseId);
+                _logger.LogWarning(ex, "Enrollment rejected for course: {CourseId}", courseId);
                 return Conflict(new { message = ex.Message });
             }
             catch (KeyNotFoundException ex)
@@ -220,7 +237,10 @@ namespace EduLab_API.Controllers.Learner
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-        public async Task<IActionResult> Unenroll(int enrollmentId, CancellationToken cancellationToken = default)
+        public async Task<IActionResult> Unenroll(
+            int enrollmentId,
+            [FromServices] EduLab_Infrastructure.DB.ApplicationDbContext? db = null,
+            CancellationToken cancellationToken = default)
         {
             try
             {
@@ -228,6 +248,21 @@ namespace EduLab_API.Controllers.Learner
                 if (string.IsNullOrEmpty(userId))
                 {
                     return Unauthorized();
+                }
+
+                var enrollment = await _enrollmentService.GetEnrollmentByIdAsync(enrollmentId, cancellationToken);
+                if (enrollment == null)
+                {
+                    return NotFound();
+                }
+
+                if (db != null && !User.IsInRole(EduLab_Application.Common.Constants.SD.Admin))
+                {
+                    var ownerId = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(
+                        db.Enrollments.Where(e => e.Id == enrollmentId).Select(e => e.UserId),
+                        cancellationToken);
+                    if (!string.Equals(ownerId, userId, StringComparison.Ordinal))
+                        return Forbid();
                 }
 
                 var success = await _enrollmentService.DeleteEnrollmentAsync(enrollmentId, cancellationToken);

@@ -1,4 +1,4 @@
-using EduLab_Application.DTOs.Category;
+using EduLab_Contracts.DTOs.Category;
 using EduLab_Application.ServiceInterfaces;
 using EduLab_Application.Services;
 using EduLab_Domain.Entities;

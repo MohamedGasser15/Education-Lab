@@ -76,13 +76,20 @@ namespace EduLab_Application.Services
         }
 
         /// <summary>
-        /// Computes average ratings for a batch of instructors in a single database query
+        /// Computes average ratings for a batch of instructors using SQL-side aggregation when supported.
         /// </summary>
         private async Task<Dictionary<string, double>> GetInstructorRatingsBatchAsync(List<string> instructorIds, CancellationToken cancellationToken = default)
         {
             if (instructorIds == null || !instructorIds.Any())
                 return new Dictionary<string, double>();
 
+            var aggregated = await _ratingRepository.GetInstructorAverageRatingsAsync(instructorIds, cancellationToken);
+            if (aggregated != null)
+            {
+                return aggregated;
+            }
+
+            // Fallback for unit-test mocks that only stub GetAllAsync
             var ratings = await _ratingRepository.GetAllAsync(
                 r => instructorIds.Contains(r.Course.InstructorId),
                 includeProperties: "Course",
@@ -161,7 +168,7 @@ namespace EduLab_Application.Services
                 var instructorList = await GetInstructorUsersWithCoursesAsync(cancellationToken);
                 var instructorIds = instructorList.Select(i => i.Id).ToList();
 
-                var studentsPerInstructor = await GetStudentsPerInstructorAsync(cancellationToken);
+                var studentsPerInstructor = await GetStudentsPerInstructorAsync(instructorIds, cancellationToken);
                 var ratingsPerInstructor = await GetInstructorRatingsBatchAsync(instructorIds, cancellationToken);
 
                 var instructorDTOs = new List<InstructorDTO>(instructorList.Count);
@@ -197,7 +204,11 @@ namespace EduLab_Application.Services
                     TotalCount = instructorDTOs.Count
                 };
 
-                _cache?.Set(AllInstructorsCacheKey, result, CacheDuration);
+                _cache?.Set(AllInstructorsCacheKey, result, new MemoryCacheEntryOptions
+                {
+                    AbsoluteExpirationRelativeToNow = CacheDuration,
+                    Size = 1
+                });
                 return result;
             }
             catch (Exception ex)
@@ -251,7 +262,7 @@ namespace EduLab_Application.Services
                     Title = instructor.Title,
                     ProfileImageUrl = instructor.ProfileImageUrl,
                     Rating = await GetInstructorRatingAsync(instructor.Id, cancellationToken),
-                    TotalStudents = (await GetStudentsPerInstructorAsync(cancellationToken)).GetValueOrDefault(instructor.Id),
+                    TotalStudents = (await GetStudentsPerInstructorAsync(new List<string> { instructor.Id }, cancellationToken)).GetValueOrDefault(instructor.Id),
                     TotalCourses = instructor.CoursesCreated?.Count(c => c.Status == Coursestatus.Approved) 
                         ?? instructor.CoursesCreated?.Count 
                         ?? 0,
@@ -299,48 +310,78 @@ namespace EduLab_Application.Services
 
             try
             {
-                var instructors = await GetInstructorUsersWithCoursesAsync(cancellationToken);
-                var instructorIds = instructors.Select(i => i.Id).ToList();
+                // 1. Resolve instructors without loading full Course entity blobs
+                var roleUsers = await _userManager.GetUsersInRoleAsync(SD.Instructor);
+                List<ApplicationUser> instructors;
+                Dictionary<string, int> approvedCourseCounts;
 
-                var studentsPerInstructor = await GetStudentsPerInstructorAsync(cancellationToken);
-                var ratingsPerInstructor = await GetInstructorRatingsBatchAsync(instructorIds, cancellationToken);
-
-                var instructorDTOs = new List<InstructorDTO>(instructors.Count);
-                foreach (var instructor in instructors)
+                if (roleUsers != null && roleUsers.Count > 0)
                 {
-                    var rating = ratingsPerInstructor.GetValueOrDefault(instructor.Id);
-                    var totalCourses = instructor.CoursesCreated?.Count(c => c.Status == Coursestatus.Approved) 
-                        ?? instructor.CoursesCreated?.Count 
-                        ?? 0;
+                    instructors = roleUsers as List<ApplicationUser> ?? roleUsers.ToList();
+                    var ids = instructors.Select(i => i.Id).ToList();
 
-                    instructorDTOs.Add(new InstructorDTO
-                    {
-                        Id = instructor.Id,
-                        FullName = instructor.FullName,
-                        Title = instructor.Title,
-                        ProfileImageUrl = instructor.ProfileImageUrl,
-                        Rating = rating,
-                        TotalStudents = studentsPerInstructor.GetValueOrDefault(instructor.Id),
-                        TotalCourses = totalCourses,
-                        Location = instructor.Location,
-                        About = instructor.About,
-                        InstructorSubjects = instructor.Subjects,
-                        GitHubUrl = instructor.GitHubUrl,
-                        LinkedInUrl = instructor.LinkedInUrl,
-                        TwitterUrl = instructor.TwitterUrl,
-                        FacebookUrl = instructor.FacebookUrl
-                    });
+                    var courseCountRows = await _userManager.Users
+                        .AsNoTracking()
+                        .Where(u => ids.Contains(u.Id))
+                        .Select(u => new
+                        {
+                            u.Id,
+                            ApprovedCount = u.CoursesCreated.Count(c => c.Status == Coursestatus.Approved)
+                        })
+                        .ToListAsync(cancellationToken);
+
+                    approvedCourseCounts = courseCountRows.ToDictionary(x => x.Id, x => x.ApprovedCount);
+                }
+                else
+                {
+                    instructors = await GetInstructorUsersWithCoursesAsync(cancellationToken);
+                    approvedCourseCounts = instructors.ToDictionary(
+                        i => i.Id,
+                        i => i.CoursesCreated?.Count(c => c.Status == Coursestatus.Approved) ?? i.CoursesCreated?.Count ?? 0);
                 }
 
-                // Rank the instructors by Rating descending, then TotalCourses descending, then TotalStudents
-                var topInstructors = instructorDTOs
-                    .OrderByDescending(i => i.Rating)
-                    .ThenByDescending(i => i.TotalCourses)
-                    .ThenByDescending(i => i.TotalStudents)
+                var instructorIds = instructors.Select(i => i.Id).ToList();
+                var studentsPerInstructor = await GetStudentsPerInstructorAsync(instructorIds, cancellationToken);
+                var ratingsPerInstructor = await GetInstructorRatingsBatchAsync(instructorIds, cancellationToken);
+
+                // 2. Rank lightweight tuples first, then materialize only the requested top N DTOs
+                var topRanked = instructors
+                    .Select(instructor => new
+                    {
+                        Instructor = instructor,
+                        Rating = ratingsPerInstructor.GetValueOrDefault(instructor.Id),
+                        TotalCourses = approvedCourseCounts.GetValueOrDefault(instructor.Id),
+                        TotalStudents = studentsPerInstructor.GetValueOrDefault(instructor.Id)
+                    })
+                    .OrderByDescending(x => x.Rating)
+                    .ThenByDescending(x => x.TotalCourses)
+                    .ThenByDescending(x => x.TotalStudents)
                     .Take(count)
                     .ToList();
 
-                _cache?.Set(topCacheKey, topInstructors, CacheDuration);
+                var topInstructors = topRanked.Select(x => new InstructorDTO
+                {
+                    Id = x.Instructor.Id,
+                    FullName = x.Instructor.FullName,
+                    Title = x.Instructor.Title,
+                    ProfileImageUrl = x.Instructor.ProfileImageUrl,
+                    Rating = x.Rating,
+                    TotalStudents = x.TotalStudents,
+                    TotalCourses = x.TotalCourses,
+                    Location = x.Instructor.Location,
+                    About = x.Instructor.About,
+                    InstructorSubjects = x.Instructor.Subjects,
+                    GitHubUrl = x.Instructor.GitHubUrl,
+                    LinkedInUrl = x.Instructor.LinkedInUrl,
+                    TwitterUrl = x.Instructor.TwitterUrl,
+                    FacebookUrl = x.Instructor.FacebookUrl
+                }).ToList();
+
+                _cache?.Set(topCacheKey, topInstructors, new MemoryCacheEntryOptions
+                {
+                    AbsoluteExpirationRelativeToNow = CacheDuration,
+                    Size = 1
+                });
                 _logger.LogInformation("Successfully retrieved {Count} top instructors", topInstructors.Count);
                 return topInstructors;
             }
@@ -354,17 +395,29 @@ namespace EduLab_Application.Services
         /// <summary>
         /// Counts DISTINCT students enrolled in each instructor's courses (one batched query).
         /// </summary>
-        private async Task<Dictionary<string, int>> GetStudentsPerInstructorAsync(CancellationToken cancellationToken = default)
+        /// <summary>
+        /// Computes distinct enrolled student counts per instructor using SQL-side aggregation.
+        /// </summary>
+        private async Task<Dictionary<string, int>> GetStudentsPerInstructorAsync(
+            List<string>? instructorIds = null,
+            CancellationToken cancellationToken = default)
         {
-            var pairs = await _userManager.Users
-                .SelectMany(u => u.Enrollments.Select(e => new { StudentId = u.Id, InstructorId = e.Course.InstructorId }))
+            var query = _userManager.Users
                 .AsNoTracking()
+                .SelectMany(u => u.Enrollments.Select(e => new { StudentId = u.Id, InstructorId = e.Course.InstructorId }))
+                .Where(p => p.InstructorId != null && p.InstructorId != "");
+
+            if (instructorIds != null && instructorIds.Count > 0)
+            {
+                query = query.Where(p => instructorIds.Contains(p.InstructorId!));
+            }
+
+            var grouped = await query
+                .GroupBy(p => p.InstructorId!)
+                .Select(g => new { InstructorId = g.Key, Count = g.Select(p => p.StudentId).Distinct().Count() })
                 .ToListAsync(cancellationToken);
 
-            return pairs
-                .Where(p => !string.IsNullOrEmpty(p.InstructorId))
-                .GroupBy(p => p.InstructorId!)
-                .ToDictionary(g => g.Key, g => g.Select(p => p.StudentId).Distinct().Count());
+            return grouped.ToDictionary(x => x.InstructorId, x => x.Count);
         }
 
         #endregion

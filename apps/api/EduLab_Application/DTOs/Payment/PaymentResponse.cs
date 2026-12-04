@@ -15,5 +15,9 @@ namespace EduLab_Application.DTOs.Payment
         public decimal Amount { get; set; }
         public string Currency { get; set; }
         public DateTime CreatedAt { get; set; }
+        public string? CheckoutUrl { get; set; }
+        public string? SessionId { get; set; }
+        public string? CheckoutReferenceId { get; set; }
+        public string? Status { get; set; }
     }
 }

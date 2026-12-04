@@ -51,8 +51,10 @@ public class EnrollmentServiceTests
     {
         _enrollmentRepo.Setup(x => x.IsUserEnrolledInCourseAsync("u1", 1, It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
+        var freeCourse = TestData.Course(1, "C# Basics", instructorId: "ins-1");
+        freeCourse.Price = 0m;
         _courseRepo.Setup(x => x.GetCourseByIdAsync(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(TestData.Course(1, "C# Basics", instructorId: "ins-1"));
+            .ReturnsAsync(freeCourse);
         _enrollmentRepo.Setup(x => x.CreateEnrollmentAsync(It.IsAny<Enrollment>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((Enrollment e, CancellationToken _) => { e.Id = 10; return e; });
 

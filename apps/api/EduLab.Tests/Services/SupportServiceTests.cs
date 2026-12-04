@@ -52,7 +52,7 @@ public class SupportServiceTests
 
         Assert.Equal(2, messages.Count);
         // agent message was marked as read by reading the conversation
-        var agentMessage = Assert.Single(messages.Where(m => m.SenderRole == "Agent"));
+        var agentMessage = Assert.Single(messages, m => m.SenderRole == "Agent");
         Assert.True(agentMessage.IsRead);
     }
 

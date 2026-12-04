@@ -8,11 +8,11 @@
         /// <summary>
         /// Stripe secret key used for server-side API calls
         /// </summary>
-        public string SecretKey { get; set; }
+        public string SecretKey { get; set; } = string.Empty;
 
         /// <summary>
         /// Stripe publishable key used by the client
         /// </summary>
-        public string PublishKey { get; set; }
+        public string PublishKey { get; set; } = string.Empty;
     }
 }

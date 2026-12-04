@@ -67,6 +67,11 @@ namespace EduLab_Application.ServiceInterfaces
         Task<List<UserDTO>> GetAllUsersWithRolesAsync();
 
         /// <summary>
+        /// Retrieves a deterministic SQL-paginated page of users with their roles
+        /// </summary>
+        Task<List<UserDTO>> GetUsersPageWithRolesAsync(int page, int pageSize, CancellationToken cancellationToken = default);
+
+        /// <summary>
         /// Deletes a user account
         /// </summary>
         /// <param name="id">Unique identifier of the user</param>

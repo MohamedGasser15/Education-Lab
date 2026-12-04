@@ -9,7 +9,7 @@ namespace EduLab_Application.Utitlites.Attributes
 {
     public class CustomPasswordAttribute : ValidationAttribute
     {
-        protected override ValidationResult IsValid(object value, ValidationContext validationContext)
+        protected override ValidationResult? IsValid(object? value, ValidationContext validationContext)
         {
             var password = value as string;
 

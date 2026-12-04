@@ -191,6 +191,8 @@ public class InstructorCourseControllerTests
     {
         SetUserId("ins-1");
         var updated = Course(1);
+        _courseService.Setup(x => x.GetCourseByIdAsync(1, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(updated);
         _courseService.Setup(x => x.UpdateCourseDetailsAsync(1, It.IsAny<CourseUpdateDTO>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(updated);
 

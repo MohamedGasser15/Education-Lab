@@ -53,7 +53,7 @@ public class CertificateServiceTests
             _certificates.Object,
             _enrollments.Object,
             TestData.MockUserManager().Object,
-            env.Object,
+            new EduLab_Infrastructure.Services.SkiaCertificateRenderer(env.Object),
             Mock.Of<IEmailSender>(),
             emailTemplates.Object,
             notifications.Object,

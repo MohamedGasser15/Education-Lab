@@ -1,5 +1,5 @@
-﻿using EduLab_Application.ServiceInterfaces;
-using EduLab_Application.DTOs.Cart;
+using EduLab_Application.ServiceInterfaces;
+using EduLab_Contracts.DTOs.Cart;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
@@ -38,7 +38,7 @@ namespace EduLab_API.Controllers.Learner
         /// Retrieves the user ID from the current claims principal
         /// </summary>
         /// <returns>The user ID or null if not authenticated</returns>
-        private string GetUserId()
+        private string? GetUserId()
         {
             return User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         }
@@ -106,7 +106,7 @@ namespace EduLab_API.Controllers.Learner
             {
                 if (request == null || request.CourseId <= 0)
                 {
-                    return BadRequest("Invalid request data");
+                    return BadRequest(new { success = false, code = "INVALID_REQUEST", message = "Invalid request data" });
                 }
 
                 var userId = GetUserId();
@@ -114,10 +114,22 @@ namespace EduLab_API.Controllers.Learner
 
                 return Ok(cart);
             }
+            catch (KeyNotFoundException ex)
+            {
+                _logger.LogWarning(ex, "Course not found while adding to cart");
+                return NotFound(new { success = false, code = "COURSE_NOT_FOUND", message = ex.Message });
+            }
             catch (InvalidOperationException ex)
             {
-                _logger.LogWarning(ex, "Course already in cart");
-                return Conflict(new { success = false, message = ex.Message });
+                _logger.LogWarning(ex, "Cart business rule rejected AddItemToCart");
+                var code = ex.Message.Contains("مسجل بالفعل", StringComparison.OrdinalIgnoreCase) ||
+                           ex.Message.Contains("already enrolled", StringComparison.OrdinalIgnoreCase)
+                    ? "ALREADY_ENROLLED"
+                    : (ex.Message.Contains("موجود بالفعل", StringComparison.OrdinalIgnoreCase) ||
+                       ex.Message.Contains("already in cart", StringComparison.OrdinalIgnoreCase)
+                        ? "ALREADY_IN_CART"
+                        : "CART_OPERATION_FAILED");
+                return Conflict(new { success = false, code, message = ex.Message });
             }
             catch (Exception ex)
             {
@@ -152,7 +164,7 @@ namespace EduLab_API.Controllers.Learner
             }
             catch (KeyNotFoundException)
             {
-                return NotFound("Cart item not found");
+                return NotFound(new { success = false, code = "CART_ITEM_NOT_FOUND", message = "Cart item not found" });
             }
             catch (Exception ex)
             {

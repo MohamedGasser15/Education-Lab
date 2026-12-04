@@ -147,6 +147,22 @@ namespace EduLab_Infrastructure.Persistence.Repositories
             }
         }
 
+        public Task<List<Rating>> GetCourseRatingsPageAsync(int courseId, int skip, int take, CancellationToken cancellationToken = default)
+        {
+            if (skip < 0) throw new ArgumentOutOfRangeException(nameof(skip));
+            if (take < 1 || take > 100) throw new ArgumentOutOfRangeException(nameof(take));
+
+            return _db.Ratings
+                .AsNoTracking()
+                .Where(r => r.CourseId == courseId)
+                .OrderByDescending(r => r.CreatedAt)
+                .ThenByDescending(r => r.Id)
+                .Skip(skip)
+                .Take(take)
+                .Include(r => r.User)
+                .ToListAsync(cancellationToken);
+        }
+
         /// <summary>
         /// Retrieves rating summary raw data for a specific course (average, total, distribution)
         /// </summary>
@@ -282,6 +298,24 @@ namespace EduLab_Infrastructure.Persistence.Repositories
                     operationName, userId, courseId);
                 throw;
             }
+        }
+
+        /// <inheritdoc />
+        public async Task<Dictionary<string, double>> GetInstructorAverageRatingsAsync(
+            List<string> instructorIds,
+            CancellationToken cancellationToken = default)
+        {
+            if (instructorIds == null || instructorIds.Count == 0)
+                return new Dictionary<string, double>();
+
+            var grouped = await _db.Ratings
+                .AsNoTracking()
+                .Where(r => r.Course.InstructorId != null && instructorIds.Contains(r.Course.InstructorId))
+                .GroupBy(r => r.Course.InstructorId!)
+                .Select(g => new { InstructorId = g.Key, Avg = g.Average(r => (double)r.Value) })
+                .ToListAsync(cancellationToken);
+
+            return grouped.ToDictionary(x => x.InstructorId, x => Math.Round(x.Avg, 1));
         }
         #endregion
     }

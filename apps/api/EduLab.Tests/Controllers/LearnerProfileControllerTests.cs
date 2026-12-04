@@ -1,3 +1,4 @@
+using EduLab_Contracts.DTOs.Profile;
 using EduLab_API.Controllers.Learner;
 using EduLab_Application.DTOs.Profile;
 using EduLab_Application.ServiceInterfaces;

@@ -20,7 +20,7 @@ namespace EduLab_API.Controllers.Admin
     /// </summary>
     [Route("api/[controller]")]
     [ApiController]
-    [Authorize(Policy = "AdminArea")]
+    [Authorize(Policy = "ViewInstructorApplications")]
     [Produces("application/json")]
     public class InstructorApplicationsController : ControllerBase
     {
@@ -147,6 +147,7 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="400">If the application could not be approved</response>
         /// <response code="500">If there was an internal server error</response>
         [HttpPut("{id}/approve")]
+        [Authorize(Policy = "HandleInstructorApplications")]
         [ProducesResponseType(200)]
         [ProducesResponseType(400)]
         [ProducesResponseType(500)]
@@ -197,6 +198,7 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="400">If the application could not be rejected</response>
         /// <response code="500">If there was an internal server error</response>
         [HttpPut("{id}/reject")]
+        [Authorize(Policy = "HandleInstructorApplications")]
         [ProducesResponseType(200)]
         [ProducesResponseType(400)]
         [ProducesResponseType(500)]
@@ -235,6 +237,45 @@ namespace EduLab_API.Controllers.Admin
                 _logger.LogError(ex, "Error occurred while rejecting application {ApplicationId}", id);
                 return StatusCode(500, "حدث خطأ أثناء رفض الطلب");
             }
+        }
+
+        /// <summary>
+        /// Authorized download for an instructor application CV (Admin/DownloadInstructorCV or the applicant owner).
+        /// </summary>
+        [HttpGet("{id:guid}/cv")]
+        [AllowAnonymous]
+        public async Task<IActionResult> DownloadCv(
+            Guid id,
+            [FromServices] EduLab_Infrastructure.DB.ApplicationDbContext db,
+            [FromServices] IWebHostEnvironment env,
+            CancellationToken cancellationToken = default)
+        {
+            if (User.Identity?.IsAuthenticated != true)
+                return Unauthorized();
+
+            var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                         ?? User.FindFirst("sub")?.Value;
+            var appRecord = await db.InstructorApplications.FindAsync(new object[] { id }, cancellationToken);
+            if (appRecord == null || string.IsNullOrWhiteSpace(appRecord.CvUrl))
+                return NotFound();
+
+            var isAllowed = User.IsInRole(EduLab_Application.Common.Constants.SD.Admin)
+                || User.HasClaim(c => (c.Type == "DownloadInstructorCV" || c.Type == "ViewInstructorApplications") &&
+                                      string.Equals(c.Value, "true", StringComparison.OrdinalIgnoreCase))
+                || (!string.IsNullOrEmpty(userId) && string.Equals(appRecord.UserId, userId, StringComparison.Ordinal));
+
+            if (!isAllowed)
+                return Forbid();
+
+            var root = env.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot");
+            var safePath = EduLab_Application.Common.FileValidationHelper.ResolveSafePath(root, appRecord.CvUrl);
+            if (safePath == null || !System.IO.File.Exists(safePath))
+                return NotFound();
+
+            Response.Headers["Cache-Control"] = "private, no-store";
+            Response.Headers["Pragma"] = "no-cache";
+            var fileName = Path.GetFileName(safePath);
+            return PhysicalFile(safePath, "application/pdf", fileName);
         }
 
         #endregion

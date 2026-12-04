@@ -1,7 +1,9 @@
 using EduLab_Application.Common.Constants;
-using EduLab_Application.DTOs.Support;
+using EduLab_Contracts.DTOs.Support;
+using EduLab_Infrastructure.DB;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
+using System;
 using System.Threading.Tasks;
 
 namespace EduLab_API.Hubs
@@ -15,13 +17,23 @@ namespace EduLab_API.Hubs
     [Authorize]
     public class SupportHub : Hub
     {
+        private readonly ApplicationDbContext _db;
+
+        public SupportHub(ApplicationDbContext db)
+        {
+            _db = db;
+        }
+
         public override async Task OnConnectedAsync()
         {
             var userId = Context.UserIdentifier;
             if (!string.IsNullOrEmpty(userId))
                 await Groups.AddToGroupAsync(Context.ConnectionId, $"user-{userId}");
 
-            var isAgent = Context.User?.IsInRole(SD.Admin) == true || Context.User?.IsInRole(SD.Support) == true;
+            var isAgent = Context.User?.IsInRole(SD.Admin) == true ||
+                          Context.User?.IsInRole(SD.Support) == true ||
+                          Context.User?.HasClaim(c => (c.Type == "ViewSupport" || c.Type == "HandleSupport") &&
+                                                      string.Equals(c.Value, "true", StringComparison.OrdinalIgnoreCase)) == true;
             if (isAgent)
                 await Groups.AddToGroupAsync(Context.ConnectionId, "agents");
 
@@ -29,10 +41,28 @@ namespace EduLab_API.Hubs
         }
 
         /// <summary>
-        /// Joins the live group of a conversation (called when a chat window is opened)
+        /// Joins the live group of a conversation after verifying conversation ownership or support agent role.
         /// </summary>
-        public Task JoinConversation(int conversationId)
-            => Groups.AddToGroupAsync(Context.ConnectionId, $"conv-{conversationId}");
+        public async Task JoinConversation(int conversationId)
+        {
+            var userId = Context.UserIdentifier;
+            if (string.IsNullOrEmpty(userId))
+                throw new HubException("Unauthorized.");
+
+            var isAgent = Context.User?.IsInRole(SD.Admin) == true ||
+                          Context.User?.IsInRole(SD.Support) == true ||
+                          Context.User?.HasClaim(c => (c.Type == "ViewSupport" || c.Type == "HandleSupport") &&
+                                                      string.Equals(c.Value, "true", StringComparison.OrdinalIgnoreCase)) == true;
+
+            if (!isAgent)
+            {
+                var conv = await _db.SupportConversations.FindAsync(conversationId);
+                if (conv == null || !string.Equals(conv.UserId, userId, StringComparison.Ordinal))
+                    throw new HubException("Forbidden: you do not have access to this conversation.");
+            }
+
+            await Groups.AddToGroupAsync(Context.ConnectionId, $"conv-{conversationId}");
+        }
 
         /// <summary>
         /// Leaves the live group of a conversation

@@ -58,7 +58,7 @@ namespace EduLab_API.Controllers.Learner
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error occurred while retrieving featured courses");
-                return StatusCode(500, new { message = "An error occurred while retrieving featured courses", error = ex.Message });
+                return StatusCode(500, new { message = "An error occurred while retrieving featured courses", error = "Unexpected server error" });
             }
         }
 
@@ -84,7 +84,7 @@ namespace EduLab_API.Controllers.Learner
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error occurred while retrieving new courses");
-                return StatusCode(500, new { message = "An error occurred while retrieving new courses", error = ex.Message });
+                return StatusCode(500, new { message = "An error occurred while retrieving new courses", error = "Unexpected server error" });
             }
         }
 
@@ -115,7 +115,7 @@ namespace EduLab_API.Controllers.Learner
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error occurred while retrieving recommended courses");
-                return StatusCode(500, new { message = "An error occurred while retrieving recommended courses", error = ex.Message });
+                return StatusCode(500, new { message = "An error occurred while retrieving recommended courses", error = "Unexpected server error" });
             }
         }
 
@@ -160,7 +160,7 @@ namespace EduLab_API.Controllers.Learner
                 _logger.LogError(ex, "Error occurred while retrieving approved courses by categories: {CategoryIds}",
                     string.Join(",", categoryIds));
 
-                return StatusCode(500, new { message = "An error occurred", error = ex.Message });
+                return StatusCode(500, new { message = "An error occurred", error = "Unexpected server error" });
             }
         }
 
@@ -216,7 +216,7 @@ namespace EduLab_API.Controllers.Learner
                 return StatusCode(500, new
                 {
                     message = "An error occurred while retrieving approved courses by instructor",
-                    error = ex.Message
+                     error = "Unexpected server error"
                 });
             }
         }
@@ -262,8 +262,182 @@ namespace EduLab_API.Controllers.Learner
             {
                 _logger.LogError(ex, "Error occurred while retrieving approved courses for category ID: {CategoryId}", categoryId);
 
-                return StatusCode(500, new { message = "An error occurred", error = ex.Message });
+                return StatusCode(500, new { message = "An error occurred", error = "Unexpected server error" });
             }
+        }
+
+        /// <summary>
+        /// Gets an approved course by ID for public/learner viewing.
+        /// </summary>
+        [HttpGet("{id:int}")]
+        [AllowAnonymous]
+        [ProducesResponseType(typeof(CourseDTO), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> GetApprovedCourseById(int id, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                var course = await _courseService.GetCourseByIdAsync(id, cancellationToken);
+                if (course == null || !string.Equals(course.Status, EduLab_Application.Common.Constants.SD.CourseStatusApproved, StringComparison.OrdinalIgnoreCase))
+                {
+                    return NotFound(new { message = $"No approved course found with ID {id}" });
+                }
+
+                // Route local lecture videos through the authorized range-streaming endpoint
+                if (course.Sections != null)
+                {
+                    foreach (var sec in course.Sections)
+                    {
+                        if (sec.Lectures == null) continue;
+                        foreach (var lec in sec.Lectures)
+                        {
+                            if (!string.IsNullOrWhiteSpace(lec.VideoUrl) &&
+                                lec.VideoUrl.StartsWith("/Videos/", StringComparison.OrdinalIgnoreCase) &&
+                                !lec.VideoUrl.StartsWith("/Videos/Previews/", StringComparison.OrdinalIgnoreCase))
+                            {
+                                lec.VideoUrl = $"/api/LearnerCourse/lectures/{lec.Id}/video";
+                            }
+                        }
+                    }
+                }
+
+                return Ok(course);
+            }
+            catch (OperationCanceledException)
+            {
+                return StatusCode(499, new { message = "Request was cancelled" });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error occurred while retrieving approved course ID: {CourseId}", id);
+                return StatusCode(500, new { message = "An error occurred while retrieving the course" });
+            }
+        }
+
+        /// <summary>
+        /// Authorized download for a lecture resource (enrolled learner, course instructor, free preview, or admin).
+        /// </summary>
+        [HttpGet("resources/{resourceId:int}/download")]
+        [Authorize]
+        public async Task<IActionResult> DownloadResource(
+            int resourceId,
+            [FromServices] EduLab_Infrastructure.DB.ApplicationDbContext db,
+            [FromServices] IWebHostEnvironment env,
+            CancellationToken cancellationToken = default)
+        {
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+            if (string.IsNullOrEmpty(userId))
+                return Unauthorized();
+
+            var resource = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(
+                Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.Include(
+                    Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.Include(
+                        db.LectureResources, r => r.Lecture),
+                    r => r.Lecture.Section),
+                r => r.Id == resourceId, cancellationToken);
+
+            if (resource == null || resource.Lecture?.Section == null)
+                return NotFound();
+
+            var course = await db.Courses.FindAsync(new object[] { resource.Lecture.Section.CourseId }, cancellationToken);
+            if (course == null)
+                return NotFound();
+
+            var isStaffOrOwner = User.IsInRole(EduLab_Application.Common.Constants.SD.Admin)
+                || User.HasClaim(c => c.Type == "ViewCourses" && string.Equals(c.Value, "true", StringComparison.OrdinalIgnoreCase))
+                || string.Equals(course.InstructorId, userId, StringComparison.Ordinal);
+
+            if (course.Status != Coursestatus.Approved && !isStaffOrOwner)
+                return Forbid();
+
+            var isAllowed = isStaffOrOwner
+                || resource.Lecture.IsFreePreview
+                || course.Price == 0
+                || await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AnyAsync(
+                    db.Enrollments, e => e.UserId == userId && e.CourseId == course.Id, cancellationToken);
+
+            if (!isAllowed)
+                return Forbid();
+
+            var root = env.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot");
+            var safePath = EduLab_Application.Common.FileValidationHelper.ResolveSafePath(root, resource.FileUrl);
+            if (safePath == null || !System.IO.File.Exists(safePath))
+                return NotFound();
+
+            Response.Headers["Cache-Control"] = "private, no-store";
+            Response.Headers["Pragma"] = "no-cache";
+            var contentType = string.IsNullOrWhiteSpace(resource.FileType) ? "application/octet-stream" : resource.FileType;
+            var downloadName = Path.GetFileName(resource.FileName ?? Path.GetFileName(safePath));
+            return PhysicalFile(safePath, contentType, downloadName, enableRangeProcessing: true);
+        }
+
+        /// <summary>
+        /// Authorized HTTP Range streaming endpoint for lecture videos.
+        /// Public previews (IsFreePreview or free courses) are accessible anonymously; paid lectures require enrollment, instructor ownership, or admin role.
+        /// </summary>
+        [HttpGet("lectures/{lectureId:int}/video")]
+        [AllowAnonymous]
+        public async Task<IActionResult> StreamLectureVideo(
+            int lectureId,
+            [FromServices] EduLab_Infrastructure.DB.ApplicationDbContext db,
+            [FromServices] IWebHostEnvironment env,
+            CancellationToken cancellationToken = default)
+        {
+            var lecture = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(
+                Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.Include(db.Lectures, l => l.Section),
+                l => l.Id == lectureId, cancellationToken);
+
+            if (lecture?.Section == null || string.IsNullOrWhiteSpace(lecture.VideoUrl))
+                return NotFound();
+
+            var course = await db.Courses.FindAsync(new object[] { lecture.Section.CourseId }, cancellationToken);
+            if (course == null)
+                return NotFound();
+
+            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+            var isStaffOrOwner = User.Identity?.IsAuthenticated == true && !string.IsNullOrEmpty(userId) && (
+                User.IsInRole(EduLab_Application.Common.Constants.SD.Admin)
+                || User.HasClaim(c => c.Type == "ViewCourses" && string.Equals(c.Value, "true", StringComparison.OrdinalIgnoreCase))
+                || string.Equals(course.InstructorId, userId, StringComparison.Ordinal));
+
+            if (course.Status != Coursestatus.Approved && !isStaffOrOwner)
+            {
+                return User.Identity?.IsAuthenticated == true ? Forbid() : Unauthorized();
+            }
+
+            var isPublicPreview = lecture.IsFreePreview || course.Price == 0;
+            if (!isPublicPreview)
+            {
+                if (User.Identity?.IsAuthenticated != true)
+                    return Unauthorized();
+
+                var isAuthorized = isStaffOrOwner || (!string.IsNullOrEmpty(userId) &&
+                    await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AnyAsync(
+                        db.Enrollments, e => e.UserId == userId && e.CourseId == course.Id, cancellationToken));
+
+                if (!isAuthorized)
+                    return Forbid();
+
+                Response.Headers["Cache-Control"] = "private, no-store";
+                Response.Headers["Pragma"] = "no-cache";
+            }
+
+            var root = env.WebRootPath ?? Path.Combine(Directory.GetCurrentDirectory(), "wwwroot");
+            var safePath = EduLab_Application.Common.FileValidationHelper.ResolveSafePath(root, lecture.VideoUrl);
+            if (safePath == null || !System.IO.File.Exists(safePath))
+                return NotFound();
+
+            var ext = Path.GetExtension(safePath).ToLowerInvariant();
+            var contentType = ext switch
+            {
+                ".webm" => "video/webm",
+                ".mov" => "video/quicktime",
+                ".mkv" => "video/x-matroska",
+                ".avi" => "video/x-msvideo",
+                _ => "video/mp4"
+            };
+
+            return PhysicalFile(safePath, contentType, enableRangeProcessing: true);
         }
     }
 }

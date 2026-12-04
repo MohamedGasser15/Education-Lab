@@ -111,7 +111,7 @@ namespace EduLab_API.Controllers.Admin
         /// <summary>
         /// Denies access to any course that is not owned by the platform (EduLab) or not available for review
         /// </summary>
-        private async Task<CourseDTO> LoadAdminCourseAsync(int courseId, bool requireManage, CancellationToken cancellationToken)
+        private async Task<CourseDTO?> LoadAdminCourseAsync(int courseId, bool requireManage, CancellationToken cancellationToken)
         {
             var course = await _courseService.GetCourseByIdAsync(courseId, cancellationToken);
             if (course == null) return null;
@@ -132,6 +132,7 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="404">If no courses are found</response>
         /// <response code="500">If there was an internal server error</response>
         [HttpGet]
+        [Authorize(Policy = "ViewCourses")]
         [ProducesResponseType(typeof(IEnumerable<CourseDTO>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
@@ -163,7 +164,7 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error occurred while retrieving courses");
-                return StatusCode(500, new { message = "An error occurred while retrieving courses", error = ex.Message });
+                return StatusCode(500, new { message = "An error occurred while retrieving courses", error = "Unexpected server error" });
             }
         }
 
@@ -177,6 +178,7 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="404">If course is not found</response>
         /// <response code="500">If there was an internal server error</response>
         [HttpGet("{id:int}")]
+        [Authorize(Policy = "ViewCourses")]
         [ProducesResponseType(typeof(CourseDTO), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
@@ -213,7 +215,7 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error occurred while retrieving course ID: {CourseId}", id);
-                return StatusCode(500, new { message = "An error occurred while retrieving the course", error = ex.Message });
+                return StatusCode(500, new { message = "An error occurred while retrieving the course", error = "Unexpected server error" });
             }
         }
 
@@ -227,6 +229,7 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="404">If no courses are found for the instructor</response>
         /// <response code="500">If there was an internal server error</response>
         [HttpGet("instructor/{instructorId}")]
+        [Authorize(Policy = "ViewCourses")]
         [ProducesResponseType(typeof(IEnumerable<CourseDTO>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
@@ -254,7 +257,7 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error occurred while retrieving courses for instructor ID: {InstructorId}", instructorId);
-                return StatusCode(500, new { message = "An error occurred while retrieving courses by instructor", error = ex.Message });
+                return StatusCode(500, new { message = "An error occurred while retrieving courses by instructor", error = "Unexpected server error" });
             }
         }
 
@@ -268,6 +271,7 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="404">If no courses are found for the category</response>
         /// <response code="500">If there was an internal server error</response>
         [HttpGet("category/{categoryId:int}")]
+        [Authorize(Policy = "ViewCourses")]
         [ProducesResponseType(typeof(IEnumerable<CourseDTO>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
@@ -295,7 +299,7 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error occurred while retrieving courses for category ID: {CategoryId}", categoryId);
-                return StatusCode(500, new { message = "An error occurred while retrieving courses with category", error = ex.Message });
+                return StatusCode(500, new { message = "An error occurred while retrieving courses with category", error = "Unexpected server error" });
             }
         }
         /// <summary>
@@ -307,6 +311,7 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="200">Returns the list of resources</response>
         /// <response code="500">If there was an internal server error</response>
         [HttpGet("lecture/{lectureId}/resources")]
+        [Authorize(Policy = "ViewCourses")]
         [ProducesResponseType(typeof(List<LectureResourceDTO>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> GetLectureResources(int lectureId, CancellationToken cancellationToken = default)
@@ -369,7 +374,7 @@ namespace EduLab_API.Controllers.Admin
         [RequestSizeLimit(4_000_000_000)]
         [HttpPost]
         [Consumes("multipart/form-data")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "EditCourse")]
         [ProducesResponseType(typeof(CourseDTO), StatusCodes.Status201Created)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
@@ -462,6 +467,7 @@ namespace EduLab_API.Controllers.Admin
                                             file, "Resources/Lectures", cancellationToken
                                         );
 
+                                        lecture.Resources ??= new List<LectureResourceDTO>();
                                         lecture.Resources.Add(new LectureResourceDTO
                                         {
                                             FileName = file.FileName,
@@ -501,8 +507,8 @@ namespace EduLab_API.Controllers.Admin
                 return StatusCode(500, new
                 {
                     message = "في مشكلة",
-                    error = ex.Message,
-                    innerError = ex.InnerException?.Message
+                    error = "Unexpected server error",
+                    innerError = (string?)null
                 });
             }
         }
@@ -517,6 +523,7 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="400">If the upload failed</response>
         /// <response code="403">If the user is not authorized to modify the course</response>
         [HttpPost("lecture/{lectureId}/resources")]
+        [Authorize(Policy = "EditCourse")]
         public async Task<IActionResult> AddResourceToLecture(int lectureId, IFormFile resourceFile, CancellationToken cancellationToken = default)
         {
             try
@@ -564,7 +571,7 @@ namespace EduLab_API.Controllers.Admin
         [RequestSizeLimit(4_000_000_000)]
         [HttpPut("{id:int}")]
         [Consumes("multipart/form-data")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "EditCourse")]
         [ProducesResponseType(typeof(CourseDTO), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
@@ -593,7 +600,7 @@ namespace EduLab_API.Controllers.Admin
                 if (!await IsEduLabCourseAsync(existingCourse))
                     return ForbiddenCourseAccess();
 
-                string oldImageUrl = null;
+                string? oldImageUrl = null;
                 List<string> oldVideoUrls = new();
                 List<string> oldResourceFiles = new();
 
@@ -685,6 +692,7 @@ namespace EduLab_API.Controllers.Admin
                                             file, "Resources/Lectures", cancellationToken
                                         );
 
+                                        lecture.Resources ??= new List<LectureResourceDTO>();
                                         lecture.Resources.Add(new LectureResourceDTO
                                         {
                                             FileName = file.FileName,
@@ -748,12 +756,12 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error occurred while updating course ID: {CourseId}", id);
-                return StatusCode(500, new { message = "حدث خطأ أثناء التعديل", error = ex.Message });
+                return StatusCode(500, new { message = "حدث خطأ أثناء التعديل", error = "Unexpected server error" });
             }
         }
 
         // Helper method to delete old files
-        private async Task DeleteOldFilesAsync(string oldImageUrl, List<string> oldVideoUrls, List<string> oldResourceFiles)
+        private async Task DeleteOldFilesAsync(string? oldImageUrl, List<string> oldVideoUrls, List<string> oldResourceFiles)
         {
             try
             {
@@ -802,7 +810,7 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="403">If user is not authorized</response>
         /// <response code="500">If there was an internal server error</response>
         [HttpDelete("{id:int}")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "EditCourse")]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
@@ -875,7 +883,7 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error occurred while deleting course ID: {CourseId}", id);
-                return StatusCode(500, new { success = false, message = "حدث خطأ أثناء حذف الكورس", error = ex.Message });
+                return StatusCode(500, new { success = false, message = "حدث خطأ أثناء حذف الكورس", error = "Unexpected server error" });
             }
         }
         /// <summary>
@@ -888,6 +896,7 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="400">If the deletion failed</response>
         /// <response code="403">If the user is not authorized to modify the course</response>
         [HttpDelete("resources/{resourceId}")]
+        [Authorize(Policy = "DeleteCourse")]
         public async Task<IActionResult> DeleteResource(int resourceId, CancellationToken cancellationToken = default)
         {
             try
@@ -927,7 +936,7 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="403">If user is not authorized</response>
         /// <response code="500">If there was an internal server error</response>
         [HttpPost("BulkDelete")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "EditCourse")]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
@@ -1010,7 +1019,7 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error occurred during bulk delete of {Count} courses", ids.Count);
-                return StatusCode(500, new { success = false, message = "حدث خطأ أثناء حذف الدورات", error = ex.Message });
+                return StatusCode(500, new { success = false, message = "حدث خطأ أثناء حذف الدورات", error = "Unexpected server error" });
             }
         }
 
@@ -1031,7 +1040,7 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="403">If user is not authorized</response>
         /// <response code="500">If there was an internal server error</response>
         [HttpPost("BulkAction")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "EditCourse")]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
@@ -1088,7 +1097,7 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error occurred during bulk action '{Action}' on {Count} courses", action, ids.Count);
-                return StatusCode(500, new { success = false, message = "حدث خطأ أثناء معالجة الطلب", error = ex.Message });
+                return StatusCode(500, new { success = false, message = "حدث خطأ أثناء معالجة الطلب", error = "Unexpected server error" });
             }
         }
 
@@ -1108,7 +1117,7 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="403">If user is not authorized</response>
         /// <response code="500">If there was an internal server error</response>
         [HttpPost("{id:int}/Accept")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "EditCourse")]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
@@ -1144,7 +1153,7 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error occurred while accepting course ID: {CourseId}", id);
-                return StatusCode(500, new { success = false, message = "حدث خطأ أثناء قبول الكورس", error = ex.Message });
+                return StatusCode(500, new { success = false, message = "حدث خطأ أثناء قبول الكورس", error = "Unexpected server error" });
             }
         }
 
@@ -1160,7 +1169,7 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="403">If user is not authorized</response>
         /// <response code="500">If there was an internal server error</response>
         [HttpPost("{id:int}/Reject")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "EditCourse")]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
@@ -1197,7 +1206,7 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error occurred while rejecting course ID: {CourseId}", id);
-                return StatusCode(500, new { success = false, message = "حدث خطأ أثناء رفض الكورس", error = ex.Message });
+                return StatusCode(500, new { success = false, message = "حدث خطأ أثناء رفض الكورس", error = "Unexpected server error" });
             }
         }
 
@@ -1210,7 +1219,7 @@ namespace EduLab_API.Controllers.Admin
         /// </summary>
         [HttpPost("create-draft")]
         [Consumes("multipart/form-data")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "EditCourse")]
         public async Task<IActionResult> CreateCourseDraft([FromForm] CourseDraftDTO draftDto, CancellationToken cancellationToken = default)
         {
             try
@@ -1236,7 +1245,7 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error creating course draft by admin");
-                return StatusCode(500, new { success = false, message = "حدث خطأ", error = ex.Message });
+                return StatusCode(500, new { success = false, message = "حدث خطأ", error = "Unexpected server error" });
             }
         }
 
@@ -1248,7 +1257,7 @@ namespace EduLab_API.Controllers.Admin
         /// Adds a section to a course (Admin version)
         /// </summary>
         [HttpPost("{courseId:int}/sections")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "EditCourse")]
         public async Task<IActionResult> AddSection(int courseId, [FromBody] SectionCreateDTO sectionDto, CancellationToken cancellationToken = default)
         {
             try
@@ -1273,12 +1282,12 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error adding section by admin");
-                return StatusCode(500, new { success = false, message = "حدث خطأ", error = ex.Message });
+                return StatusCode(500, new { success = false, message = "حدث خطأ", error = "Unexpected server error" });
             }
         }
 
         [HttpGet("sections/{sectionId:int}")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "EditCourse")]
         public async Task<IActionResult> GetSection(int sectionId, CancellationToken cancellationToken = default)
         {
             try
@@ -1296,12 +1305,12 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error getting section ID: {SectionId}", sectionId);
-                return StatusCode(500, new { message = "حدث خطأ", error = ex.Message });
+                return StatusCode(500, new { message = "حدث خطأ", error = "Unexpected server error" });
             }
         }
 
         [HttpPut("sections/{sectionId:int}")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "EditCourse")]
         public async Task<IActionResult> UpdateSection(int sectionId, [FromBody] SectionUpdateDTO sectionDto, CancellationToken cancellationToken = default)
         {
             try
@@ -1333,12 +1342,12 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error updating section by admin");
-                return StatusCode(500, new { success = false, message = "حدث خطأ", error = ex.Message });
+                return StatusCode(500, new { success = false, message = "حدث خطأ", error = "Unexpected server error" });
             }
         }
 
         [HttpDelete("sections/{sectionId:int}")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "EditCourse")]
         public async Task<IActionResult> DeleteSection(int sectionId, CancellationToken cancellationToken = default)
         {
             try
@@ -1368,7 +1377,7 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error deleting section by admin");
-                return StatusCode(500, new { success = false, message = "حدث خطأ", error = ex.Message });
+                return StatusCode(500, new { success = false, message = "حدث خطأ", error = "Unexpected server error" });
             }
         }
 
@@ -1378,7 +1387,7 @@ namespace EduLab_API.Controllers.Admin
 
         [HttpPost("sections/{sectionId:int}/lectures")]
         [Consumes("multipart/form-data")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "EditCourse")]
         public async Task<IActionResult> AddLecture(int sectionId, [FromForm] LectureCreateDTO lectureDto, CancellationToken cancellationToken = default)
         {
             try
@@ -1415,12 +1424,12 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error adding lecture by admin");
-                return StatusCode(500, new { success = false, message = "حدث خطأ", error = ex.Message });
+                return StatusCode(500, new { success = false, message = "حدث خطأ", error = "Unexpected server error" });
             }
         }
 
         [HttpGet("lectures/{lectureId:int}")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "EditCourse")]
         public async Task<IActionResult> GetLecture(int lectureId, CancellationToken cancellationToken = default)
         {
             try
@@ -1441,13 +1450,13 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error getting lecture ID: {LectureId}", lectureId);
-                return StatusCode(500, new { message = "حدث خطأ", error = ex.Message });
+                return StatusCode(500, new { message = "حدث خطأ", error = "Unexpected server error" });
             }
         }
 
         [HttpPut("lectures/{lectureId:int}")]
         [Consumes("multipart/form-data")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "EditCourse")]
         public async Task<IActionResult> UpdateLecture(int lectureId, [FromForm] LectureUpdateDTO lectureDto, CancellationToken cancellationToken = default)
         {
             try
@@ -1482,12 +1491,12 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error updating lecture by admin");
-                return StatusCode(500, new { success = false, message = "حدث خطأ", error = ex.Message });
+                return StatusCode(500, new { success = false, message = "حدث خطأ", error = "Unexpected server error" });
             }
         }
 
         [HttpDelete("lectures/{lectureId:int}")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "EditCourse")]
         public async Task<IActionResult> DeleteLecture(int lectureId, CancellationToken cancellationToken = default)
         {
             try
@@ -1518,7 +1527,7 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error deleting lecture by admin");
-                return StatusCode(500, new { success = false, message = "حدث خطأ", error = ex.Message });
+                return StatusCode(500, new { success = false, message = "حدث خطأ", error = "Unexpected server error" });
             }
         }
 
@@ -1527,7 +1536,7 @@ namespace EduLab_API.Controllers.Admin
         #region Admin Publish (Direct Approve)
 
         [HttpPost("{courseId:int}/publish")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "EditCourse")]
         public async Task<IActionResult> PublishCourse(int courseId, CancellationToken cancellationToken = default)
         {
             try
@@ -1553,7 +1562,7 @@ namespace EduLab_API.Controllers.Admin
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error publishing course by admin. ID: {CourseId}", courseId);
-                return StatusCode(500, new { success = false, message = "حدث خطأ", error = ex.Message });
+                return StatusCode(500, new { success = false, message = "حدث خطأ", error = "Unexpected server error" });
             }
         }
 

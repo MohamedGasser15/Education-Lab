@@ -99,14 +99,14 @@ public class NotificationServiceTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("  ")]
-    public async Task CreateNotificationAsync_ThrowsWhenUserIdIsEmpty(string userId)
+    public async Task CreateNotificationAsync_ThrowsWhenUserIdIsEmpty(string? userId)
     {
         await Assert.ThrowsAsync<ArgumentException>(
             () => _service.CreateNotificationAsync(new CreateNotificationDto
             {
                 Title = "title",
                 Message = "msg",
-                UserId = userId
+                UserId = userId!
             }));
     }
 
@@ -146,10 +146,10 @@ public class NotificationServiceTests
     [Theory]
     [InlineData(null)]
     [InlineData("")]
-    public async Task GetUserNotificationsAsync_ThrowsWhenUserIdIsEmpty(string userId)
+    public async Task GetUserNotificationsAsync_ThrowsWhenUserIdIsEmpty(string? userId)
     {
         await Assert.ThrowsAsync<ArgumentException>(
-            () => _service.GetUserNotificationsAsync(userId, new NotificationFilterDto()));
+            () => _service.GetUserNotificationsAsync(userId!, new NotificationFilterDto()));
     }
 
     [Fact]

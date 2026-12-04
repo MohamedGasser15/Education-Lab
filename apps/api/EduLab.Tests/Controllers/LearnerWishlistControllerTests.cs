@@ -1,4 +1,4 @@
-using EduLab_Application.DTOs.Wishlist;
+using EduLab_Contracts.DTOs.Wishlist;
 using EduLab_Application.ServiceInterfaces;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -28,6 +28,19 @@ public class LearnerWishlistControllerTests
         {
             HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(identity) }
         };
+    }
+
+    [Fact]
+    public async Task MissingUserId_RejectsWishlistReadAndMutation()
+    {
+        SetUser(null);
+
+        Assert.IsType<UnauthorizedResult>(await _controller.GetUserWishlist());
+        Assert.IsType<UnauthorizedResult>(await _controller.AddToWishlist(5));
+        Assert.IsType<UnauthorizedResult>(await _controller.RemoveFromWishlist(5));
+        Assert.IsType<UnauthorizedResult>(await _controller.IsCourseInWishlist(5));
+        Assert.IsType<UnauthorizedResult>(await _controller.GetWishlistCount());
+        _service.VerifyNoOtherCalls();
     }
 
     [Fact]

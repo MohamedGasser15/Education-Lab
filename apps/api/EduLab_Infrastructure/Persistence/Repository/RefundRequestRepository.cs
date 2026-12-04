@@ -136,6 +136,17 @@ namespace EduLab_Infrastructure.Persistence.Repositories
         }
 
         /// <summary>
+        /// Retrieves a refund request by Stripe refund ID with payment details
+        /// </summary>
+        public async Task<RefundRequest?> GetByStripeRefundIdAsync(string stripeRefundId, CancellationToken cancellationToken = default)
+        {
+            return await _context.RefundRequests
+                .AsNoTracking()
+                .Include(r => r.Payment)
+                .FirstOrDefaultAsync(r => r.StripeRefundId == stripeRefundId, cancellationToken);
+        }
+
+        /// <summary>
         /// Updates an existing refund request
         /// </summary>
         /// <param name="request">Refund request entity with updated values</param>

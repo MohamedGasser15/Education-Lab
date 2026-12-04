@@ -1,6 +1,9 @@
 using EduLab_API.Hubs;
-using EduLab_Application.DTOs.Support;
+using EduLab_Contracts.DTOs.Support;
+using EduLab_Domain.Entities;
+using EduLab_Infrastructure.DB;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
 using Moq;
 using System.Security.Claims;
 using Xunit;
@@ -11,7 +14,14 @@ public class SupportHubTests
 {
     private SupportHub CreateHub(ClaimsPrincipal? user = null)
     {
-        var hub = new SupportHub();
+        var dbOpts = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase($"SupportHubTests_{Guid.NewGuid():N}")
+            .Options;
+        var db = new ApplicationDbContext(dbOpts);
+        db.SupportConversations.Add(new SupportConversation { Id = 42, UserId = "user-1", Subject = "Test" });
+        db.SaveChanges();
+
+        var hub = new SupportHub(db);
 
         var context = new Mock<HubCallerContext>();
         context.Setup(x => x.ConnectionId).Returns("conn-1");

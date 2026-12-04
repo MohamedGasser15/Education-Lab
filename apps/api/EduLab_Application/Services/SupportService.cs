@@ -1,5 +1,5 @@
 using EduLab_Application.Common.Constants;
-using EduLab_Application.DTOs.Support;
+using EduLab_Contracts.DTOs.Support;
 using EduLab_Application.ServiceInterfaces;
 using EduLab_Domain.Entities;
 using EduLab_Domain.IRepository;
@@ -237,14 +237,11 @@ namespace EduLab_Application.Services
         /// <returns>The unread messages count</returns>
         public async Task<int> GetUserUnreadCountAsync(string userId, CancellationToken cancellationToken = default)
         {
-            var conversations = await _conversationRepository.GetAllAsync(
-                filter: c => c.UserId == userId,
-                includeProperties: "Messages",
+            var counts = await _conversationRepository.QueryAsync(
+                q => q.Where(c => c.UserId == userId)
+                      .Select(c => c.Messages.Count(m => m.SenderRole == SupportMessageSenderRole.Agent && !m.IsRead)),
                 cancellationToken: cancellationToken);
-
-            return conversations
-                .SelectMany(c => c.Messages)
-                .Count(m => m.SenderRole == SupportMessageSenderRole.Agent && !m.IsRead);
+            return counts.Sum();
         }
 
         #endregion
@@ -253,37 +250,59 @@ namespace EduLab_Application.Services
 
         public async Task<List<AdminSupportConversationDto>> GetAllConversationsAsync(CancellationToken cancellationToken = default)
         {
-            var conversations = await _conversationRepository.GetAllAsync(
-                includeProperties: "Messages,User",
-                orderBy: q => q.OrderByDescending(c => c.UpdatedAt),
+            var projected = await _conversationRepository.QueryAsync(
+                q => q.OrderByDescending(c => c.UpdatedAt)
+                      .Select(c => new
+                      {
+                          c.Id,
+                          c.Subject,
+                          Status = c.Status.ToString(),
+                          c.CreatedAt,
+                          c.UpdatedAt,
+                          c.UserId,
+                          UserName = c.User != null ? c.User.FullName : "Unknown",
+                          UserImageUrl = c.User != null ? c.User.ProfileImageUrl : null,
+                          UnreadCount = c.Messages.Count(m => m.SenderRole == SupportMessageSenderRole.User && !m.IsRead),
+                          LastMessage = c.Messages
+                              .OrderByDescending(m => m.CreatedAt)
+                              .Select(m => new { m.Content, m.CreatedAt, SenderRole = m.SenderRole.ToString() })
+                              .FirstOrDefault()
+                      }),
                 cancellationToken: cancellationToken);
 
-            var result = new List<AdminSupportConversationDto>();
+            var roleCache = new Dictionary<string, string>(StringComparer.Ordinal);
+            var distinctUserIds = projected
+                .Select(c => c.UserId)
+                .Where(id => !string.IsNullOrEmpty(id))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
 
-            foreach (var conversation in conversations)
+            foreach (var uid in distinctUserIds)
             {
-                var roles = await _userManager.GetRolesAsync(conversation.User);
-                var lastMessage = conversation.Messages.OrderByDescending(m => m.CreatedAt).FirstOrDefault();
-
-                result.Add(new AdminSupportConversationDto
+                var user = await _userManager.FindByIdAsync(uid);
+                if (user != null)
                 {
-                    Id = conversation.Id,
-                    Subject = conversation.Subject,
-                    Status = conversation.Status.ToString(),
-                    CreatedAt = conversation.CreatedAt,
-                    UpdatedAt = conversation.UpdatedAt,
-                    UserId = conversation.UserId,
-                    UserName = conversation.User?.FullName ?? "Unknown",
-                    UserImageUrl = conversation.User?.ProfileImageUrl,
-                    UserRole = roles.FirstOrDefault() ?? SD.Student,
-                    UnreadCount = conversation.Messages.Count(m => m.SenderRole == SupportMessageSenderRole.User && !m.IsRead),
-                    LastMessage = lastMessage?.Content,
-                    LastMessageAt = lastMessage?.CreatedAt,
-                    LastSenderRole = lastMessage?.SenderRole.ToString()
-                });
+                    var roles = await _userManager.GetRolesAsync(user);
+                    roleCache[uid] = roles.FirstOrDefault() ?? SD.Student;
+                }
             }
 
-            return result;
+            return projected.Select(c => new AdminSupportConversationDto
+            {
+                Id = c.Id,
+                Subject = c.Subject,
+                Status = c.Status,
+                CreatedAt = c.CreatedAt,
+                UpdatedAt = c.UpdatedAt,
+                UserId = c.UserId,
+                UserName = c.UserName ?? "Unknown",
+                UserImageUrl = c.UserImageUrl,
+                UserRole = roleCache.TryGetValue(c.UserId, out var r) ? r : SD.Student,
+                UnreadCount = c.UnreadCount,
+                LastMessage = c.LastMessage?.Content,
+                LastMessageAt = c.LastMessage?.CreatedAt,
+                LastSenderRole = c.LastMessage?.SenderRole
+            }).ToList();
         }
 
         /// <summary>

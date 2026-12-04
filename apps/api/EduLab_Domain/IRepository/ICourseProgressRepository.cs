@@ -122,6 +122,11 @@ namespace EduLab_Domain.IRepository
         /// </returns>
         Task<decimal> GetCourseProgressPercentageAsync(int enrollmentId, CancellationToken cancellationToken = default);
 
+        /// <summary>
+        /// Retrieves completed lecture counts grouped by enrollment ID in a single batched query
+        /// </summary>
+        Task<Dictionary<int, int>> GetCompletedCountsByEnrollmentsAsync(IEnumerable<int> enrollmentIds, CancellationToken cancellationToken = default);
+
         #endregion
     }
 }

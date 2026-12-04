@@ -1,4 +1,4 @@
-﻿using AutoMapper;
+using AutoMapper;
 using EduLab_Application.ServiceInterfaces;
 using EduLab_Application.DTOs.Course;
 using EduLab_Application.DTOs.Lecture;
@@ -148,7 +148,7 @@ namespace EduLab_API.Controllers.Instructor
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error retrieving instructor courses");
-                return StatusCode(500, new { message = "An error occurred", error = ex.Message });
+                return StatusCode(500, new { message = "An error occurred", error = "Unexpected server error" });
             }
         }
 
@@ -194,7 +194,7 @@ namespace EduLab_API.Controllers.Instructor
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error retrieving course ID: {CourseId}", id);
-                return StatusCode(500, new { message = "An error occurred", error = ex.Message });
+                return StatusCode(500, new { message = "An error occurred", error = "Unexpected server error" });
             }
         }
 
@@ -228,6 +228,7 @@ namespace EduLab_API.Controllers.Instructor
                 if (string.IsNullOrEmpty(instructorId))
                     return Unauthorized();
 
+                draftDto.InstructorId = instructorId;
                 var createdCourse = await _courseService.CreateCourseDraftAsync(draftDto, cancellationToken);
                 return CreatedAtAction(nameof(GetCourseById), new { id = createdCourse.Id }, createdCourse);
             }
@@ -238,7 +239,7 @@ namespace EduLab_API.Controllers.Instructor
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error creating course draft");
-                return StatusCode(500, new { message = "حدث خطأ", error = ex.Message });
+                return StatusCode(500, new { message = "حدث خطأ", error = "Unexpected server error" });
             }
         }
 
@@ -266,6 +267,18 @@ namespace EduLab_API.Controllers.Instructor
                 if (courseDto == null)
                     return BadRequest(new { message = "البيانات غير صالحة" });
 
+                var currentUserId = await _currentUserService.GetUserIdAsync();
+                if (string.IsNullOrEmpty(currentUserId))
+                    return Unauthorized();
+
+                var existingCourse = await _courseService.GetCourseByIdAsync(id, cancellationToken);
+                if (existingCourse == null)
+                    return NotFound(new { message = $"الكورس مش موجود بـ ID {id}" });
+
+                if (!string.Equals(existingCourse.InstructorId, currentUserId, StringComparison.Ordinal) &&
+                    !User.IsInRole(EduLab_Application.Common.Constants.SD.Admin))
+                    return Forbid();
+
                 if (courseDto.Image != null && courseDto.Image.Length > 0)
                 {
                     var thumbnailUrl = await _fileStorageService.UploadFileAsync(courseDto.Image, "Images/Courses", cancellationToken);
@@ -285,7 +298,7 @@ namespace EduLab_API.Controllers.Instructor
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error updating course. ID: {CourseId}", id);
-                return StatusCode(500, new { message = "حدث خطأ", error = ex.Message });
+                return StatusCode(500, new { message = "حدث خطأ", error = "Unexpected server error" });
             }
         }
 
@@ -315,7 +328,7 @@ namespace EduLab_API.Controllers.Instructor
                 if (sectionDto == null || string.IsNullOrWhiteSpace(sectionDto.Title))
                     return BadRequest(new { message = "عنوان القسم مطلوب" });
 
-                if (!await IsCourseOwnerAsync(sectionDto.CourseId, cancellationToken))
+                if (!await IsCourseOwnerAsync(courseId, cancellationToken))
                     return NotOwner();
 
                 sectionDto.CourseId = courseId;
@@ -329,7 +342,7 @@ namespace EduLab_API.Controllers.Instructor
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error adding section to course ID: {CourseId}", courseId);
-                return StatusCode(500, new { message = "حدث خطأ", error = ex.Message });
+                return StatusCode(500, new { message = "حدث خطأ", error = "Unexpected server error" });
             }
         }
 
@@ -361,7 +374,7 @@ namespace EduLab_API.Controllers.Instructor
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error getting section ID: {SectionId}", sectionId);
-                return StatusCode(500, new { message = "حدث خطأ", error = ex.Message });
+                return StatusCode(500, new { message = "حدث خطأ", error = "Unexpected server error" });
             }
         }
 
@@ -400,7 +413,7 @@ namespace EduLab_API.Controllers.Instructor
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error updating section ID: {SectionId}", sectionId);
-                return StatusCode(500, new { message = "حدث خطأ", error = ex.Message });
+                return StatusCode(500, new { message = "حدث خطأ", error = "Unexpected server error" });
             }
         }
 
@@ -434,7 +447,7 @@ namespace EduLab_API.Controllers.Instructor
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error deleting section ID: {SectionId}", sectionId);
-                return StatusCode(500, new { message = "حدث خطأ", error = ex.Message });
+                return StatusCode(500, new { message = "حدث خطأ", error = "Unexpected server error" });
             }
         }
 
@@ -464,7 +477,7 @@ namespace EduLab_API.Controllers.Instructor
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error reordering sections");
-                return StatusCode(500, new { message = "حدث خطأ", error = ex.Message });
+                return StatusCode(500, new { message = "حدث خطأ", error = "Unexpected server error" });
             }
         }
 
@@ -509,7 +522,7 @@ namespace EduLab_API.Controllers.Instructor
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error adding lecture to section ID: {SectionId}", sectionId);
-                return StatusCode(500, new { message = "حدث خطأ", error = ex.Message });
+                return StatusCode(500, new { message = "حدث خطأ", error = "Unexpected server error" });
             }
         }
 
@@ -541,7 +554,7 @@ namespace EduLab_API.Controllers.Instructor
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error getting lecture ID: {LectureId}", lectureId);
-                return StatusCode(500, new { message = "حدث خطأ", error = ex.Message });
+                return StatusCode(500, new { message = "حدث خطأ", error = "Unexpected server error" });
             }
         }
 
@@ -581,7 +594,7 @@ namespace EduLab_API.Controllers.Instructor
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error updating lecture ID: {LectureId}", lectureId);
-                return StatusCode(500, new { message = "حدث خطأ", error = ex.Message });
+                return StatusCode(500, new { message = "حدث خطأ", error = "Unexpected server error" });
             }
         }
 
@@ -615,7 +628,7 @@ namespace EduLab_API.Controllers.Instructor
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error deleting lecture ID: {LectureId}", lectureId);
-                return StatusCode(500, new { message = "حدث خطأ", error = ex.Message });
+                return StatusCode(500, new { message = "حدث خطأ", error = "Unexpected server error" });
             }
         }
 
@@ -645,7 +658,7 @@ namespace EduLab_API.Controllers.Instructor
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error reordering lectures");
-                return StatusCode(500, new { message = "حدث خطأ", error = ex.Message });
+                return StatusCode(500, new { message = "حدث خطأ", error = "Unexpected server error" });
             }
         }
 
@@ -689,7 +702,7 @@ namespace EduLab_API.Controllers.Instructor
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error adding resource to lecture ID: {LectureId}", lectureId);
-                return StatusCode(500, new { message = "حدث خطأ", error = ex.Message });
+                return StatusCode(500, new { message = "حدث خطأ", error = "Unexpected server error" });
             }
         }
 
@@ -719,7 +732,7 @@ namespace EduLab_API.Controllers.Instructor
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error deleting resource ID: {ResourceId}", resourceId);
-                return StatusCode(500, new { message = "حدث خطأ", error = ex.Message });
+                return StatusCode(500, new { message = "حدث خطأ", error = "Unexpected server error" });
             }
         }
 
@@ -766,7 +779,7 @@ namespace EduLab_API.Controllers.Instructor
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error publishing course ID: {CourseId}", courseId);
-                return StatusCode(500, new { message = "حدث خطأ", error = ex.Message });
+                return StatusCode(500, new { message = "حدث خطأ", error = "Unexpected server error" });
             }
         }
 
@@ -816,7 +829,7 @@ namespace EduLab_API.Controllers.Instructor
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error deleting course. ID: {CourseId}", id);
-                return StatusCode(500, new { message = "حدث خطأ", error = ex.Message });
+                return StatusCode(500, new { message = "حدث خطأ", error = "Unexpected server error" });
             }
         }
 
@@ -911,7 +924,7 @@ namespace EduLab_API.Controllers.Instructor
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error bulk deleting courses as instructor");
-                return StatusCode(500, new { success = false, message = "حدث خطأ", error = ex.Message });
+                return StatusCode(500, new { success = false, message = "حدث خطأ", error = "Unexpected server error" });
             }
         }
 

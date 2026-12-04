@@ -2,7 +2,7 @@ using AutoMapper;
 using EduLab_Application.ServiceInterfaces;
 using EduLab_Domain.Entities;
 using EduLab_Domain.IRepository;
-using EduLab_Application.DTOs.Cart;
+using EduLab_Contracts.DTOs.Cart;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using System;
@@ -57,19 +57,31 @@ namespace EduLab_Application.Services
             try
             {
                 var httpContext = _httpContextAccessor.HttpContext;
-                if (httpContext.Request.Cookies.TryGetValue("GuestId", out var guestId))
+                if (httpContext == null)
+                {
+                    return Guid.NewGuid().ToString();
+                }
+
+                if (httpContext.Items["GuestId"] is string itemGuestId && Guid.TryParse(itemGuestId, out _))
+                {
+                    return itemGuestId;
+                }
+
+                if (httpContext.Request.Cookies.TryGetValue("GuestId", out var guestId) && Guid.TryParse(guestId, out _))
                 {
                     return guestId;
                 }
 
-                // Create new guest ID if not exists
+                // Create new guest ID if missing or invalid
                 var newGuestId = Guid.NewGuid().ToString();
+                httpContext.Items["GuestId"] = newGuestId;
                 httpContext.Response.Cookies.Append("GuestId", newGuestId, new CookieOptions
                 {
-                    Expires = DateTime.Now.AddDays(30),
+                    Path = "/",
+                    Expires = DateTimeOffset.UtcNow.AddDays(30),
                     HttpOnly = true,
                     IsEssential = true,
-                    Secure = true,
+                    Secure = httpContext.Request.IsHttps,
                     SameSite = SameSiteMode.Lax
                 });
 
@@ -330,6 +342,12 @@ namespace EduLab_Application.Services
                     _logger.LogInformation("Successfully removed cart item ID: {CartItemId} for guest ID: {GuestId}",
                         cartItemId, guestId);
                     return MapToCartDto(updatedGuestCart);
+                }
+
+                var userCart = await _cartRepository.GetCartByUserIdAsync(userId, cancellationToken);
+                if (userCart == null || !userCart.CartItems.Any(ci => ci.Id == cartItemId))
+                {
+                    throw new KeyNotFoundException("Cart item not found in the user's cart");
                 }
 
                 await _cartRepository.RemoveItemFromCartAsync(cartItemId, cancellationToken);

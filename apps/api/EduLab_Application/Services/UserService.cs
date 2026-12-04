@@ -9,12 +9,17 @@ using EduLab_Domain.IRepository;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -38,6 +43,9 @@ namespace EduLab_Application.Services
         private readonly ICurrentUserService _currentUserService;
         private readonly IInstructorApplicationRepository _instructorApplicationRepository;
         private readonly ILogger<UserService> _logger;
+        private readonly IOtpSecurityStore _otpSecurityStore;
+        private readonly IUserRoleQuery? _userRoleQuery;
+        private const int OtpExpiryMinutes = 10;
 
         #endregion
 
@@ -57,7 +65,11 @@ namespace EduLab_Application.Services
             IEmailTemplateService emailTemplateService,
             ICurrentUserService currentUserService,
             IInstructorApplicationRepository instructorApplicationRepository,
-            ILogger<UserService> logger)
+            ILogger<UserService> logger,
+            IConfiguration? configuration = null,
+            IHostEnvironment? hostEnvironment = null,
+            IOtpSecurityStore? otpSecurityStore = null,
+            IUserRoleQuery? userRoleQuery = null)
         {
             _userManager = userManager;
             _roleManager = roleManager;
@@ -70,6 +82,8 @@ namespace EduLab_Application.Services
             _currentUserService = currentUserService;
             _instructorApplicationRepository = instructorApplicationRepository;
             _logger = logger;
+            _otpSecurityStore = otpSecurityStore ?? new OtpSecurityStore(configuration, hostEnvironment);
+            _userRoleQuery = userRoleQuery;
         }
 
         #endregion
@@ -83,26 +97,38 @@ namespace EduLab_Application.Services
         {
             try
             {
-                _logger.LogInformation("Forgot password request for email: {Email}", email);
+                var normalizedEmail = NormalizeEmail(email);
+                if (string.IsNullOrEmpty(normalizedEmail))
+                {
+                    return ApiResponse<object>.FailResponse("البريد الإلكتروني مطلوب", new List<string> { "Email is required" });
+                }
 
-                var user = await _userManager.FindByEmailAsync(email);
+                _logger.LogInformation("Forgot password request received.");
+
+                var user = await _userManager.FindByEmailAsync(normalizedEmail);
                 if (user == null)
                 {
                     // For security reasons, we don't reveal if the email exists or not
-                    _logger.LogWarning("Forgot password attempt for non-existent email: {Email}", email);
+                    _logger.LogWarning("Forgot password attempt for non-existent account.");
                     return ApiResponse<object>.SuccessResponse(
                         "إذا كان البريد الإلكتروني مسجلاً لدينا، فسيتم إرسال رمز التحقق",
                         "Request processed"
                     );
                 }
 
+                var rateCheck = TryReserveOtpSend("PasswordReset", normalizedEmail);
+                if (!rateCheck.Allowed)
+                {
+                    return ApiResponse<object>.FailResponse(rateCheck.ArabicMessage!, new List<string> { rateCheck.EnglishMessage! });
+                }
+
                 var resetCode = GenerateRandomCode();
-                _cache.Set($"passwordReset:{email}", resetCode, TimeSpan.FromMinutes(10));
+                StoreOtpEntry("PasswordReset", normalizedEmail, resetCode, user.Id);
 
                 var emailBody = _emailTemplateService.GeneratePasswordResetEmail(resetCode, user.PreferredLanguage ?? "en");
-                await _emailSender.SendEmailAsync(email, _emailTemplateService.GetLocalizedText("EmailSubjectPasswordReset", user.PreferredLanguage ?? "en"), emailBody);
+                await _emailSender.SendEmailAsync(normalizedEmail, _emailTemplateService.GetLocalizedText("EmailSubjectPasswordReset", user.PreferredLanguage ?? "en"), emailBody);
 
-                _logger.LogInformation("Password reset code sent to email: {Email}", email);
+                _logger.LogInformation("Password reset code sent for user {UserId}.", user.Id);
                 return ApiResponse<object>.SuccessResponse(
                     "إذا كان البريد الإلكتروني مسجلاً لدينا، فسيتم إرسال رمز التحقق",
                     "Reset code sent"
@@ -110,10 +136,10 @@ namespace EduLab_Application.Services
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "حدث خطأ أثناء معالجة طلب استعادة كلمة المرور: {Email}", email);
+                _logger.LogError(ex, "حدث خطأ أثناء معالجة طلب استعادة كلمة المرور");
                 return ApiResponse<object>.FailResponse(
                     "حدث خطأ أثناء معالجة طلبك",
-                    new List<string> { ex.Message }
+                    new List<string> { "An error occurred while processing your request." }
                 );
             }
         }
@@ -125,35 +151,28 @@ namespace EduLab_Application.Services
         {
             try
             {
-                _logger.LogInformation("Password reset code verification for email: {Email}", email);
-
-                if (!_cache.TryGetValue($"passwordReset:{email}", out string cachedCode))
+                var normalizedEmail = NormalizeEmail(email);
+                if (string.IsNullOrEmpty(normalizedEmail) || string.IsNullOrWhiteSpace(code))
                 {
-                    return ApiResponse<object>.FailResponse(
-                        "انتهت صلاحية الكود أو غير موجود",
-                        new List<string> { "Invalid or expired code" }
-                    );
+                    return ApiResponse<object>.FailResponse("بيانات التحقق غير صالحة", new List<string> { "Invalid verification payload" });
                 }
 
-                if (cachedCode != code)
+                var user = await _userManager.FindByEmailAsync(normalizedEmail);
+                var result = await VerifyAndConsumeOtpAsync("PasswordReset", normalizedEmail, code, user?.Id);
+                if (!result.Success)
                 {
-                    return ApiResponse<object>.FailResponse(
-                        "الكود غير صحيح",
-                        new List<string> { "Code mismatch" }
-                    );
+                    return ApiResponse<object>.FailResponse(result.ArabicMessage!, new List<string> { result.EnglishMessage! });
                 }
 
-                _cache.Set($"passwordResetVerified:{email}", true, TimeSpan.FromMinutes(10));
-                _cache.Remove($"passwordReset:{email}");
-
+                _otpSecurityStore.SetVerificationFlag($"passwordResetVerified:{normalizedEmail}", user!.Id, TimeSpan.FromMinutes(OtpExpiryMinutes));
                 return ApiResponse<object>.SuccessResponse("تم التحقق من الكود بنجاح", "Code verified");
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "حدث خطأ أثناء التحقق من كود استعادة كلمة المرور: {Email}", email);
+                _logger.LogError(ex, "حدث خطأ أثناء التحقق من كود استعادة كلمة المرور");
                 return ApiResponse<object>.FailResponse(
                     "حدث خطأ أثناء التحقق من الكود",
-                    new List<string> { ex.Message }
+                    new List<string> { "An error occurred while verifying the code." }
                 );
             }
         }
@@ -165,9 +184,9 @@ namespace EduLab_Application.Services
         {
             try
             {
-                _logger.LogInformation("Password reset attempt for email: {Email}", dto.Email);
-
-                if (!_cache.TryGetValue($"passwordResetVerified:{dto.Email}", out _))
+                var normalizedEmail = NormalizeEmail(dto.Email);
+                var verifiedKey = $"passwordResetVerified:{normalizedEmail}";
+                if (!_otpSecurityStore.TryConsumeVerificationFlag(verifiedKey, out var expectedUserId))
                 {
                     return ApiResponse<object>.FailResponse(
                         "يجب التحقق من الكود أولاً",
@@ -175,8 +194,8 @@ namespace EduLab_Application.Services
                     );
                 }
 
-                var user = await _userManager.FindByEmailAsync(dto.Email);
-                if (user == null)
+                var user = await _userManager.FindByEmailAsync(normalizedEmail);
+                if (user == null || (expectedUserId != null && !string.Equals(expectedUserId, user.Id, StringComparison.Ordinal)))
                 {
                     return ApiResponse<object>.FailResponse(
                         "المستخدم غير موجود",
@@ -189,25 +208,23 @@ namespace EduLab_Application.Services
 
                 if (result.Succeeded)
                 {
-                    _cache.Remove($"passwordResetVerified:{dto.Email}");
-
                     var emailBody = _emailTemplateService.GeneratePasswordResetConfirmationEmail(user.PreferredLanguage ?? "en");
-                    await _emailSender.SendEmailAsync(dto.Email, _emailTemplateService.GetLocalizedText("EmailSubjectPasswordChanged", user.PreferredLanguage ?? "en"), emailBody);
+                    await _emailSender.SendEmailAsync(normalizedEmail, _emailTemplateService.GetLocalizedText("EmailSubjectPasswordChanged", user.PreferredLanguage ?? "en"), emailBody);
 
-                    _logger.LogInformation("Password reset successful for email: {Email}", dto.Email);
+                    _logger.LogInformation("Password reset successful for user {UserId}", user.Id);
                     return ApiResponse<object>.SuccessResponse("تم تغيير كلمة المرور بنجاح", "Password reset");
                 }
 
                 var errors = result.Errors.Select(e => e.Description).ToList();
-                _logger.LogWarning("Password reset failed for email: {Email}: {Errors}", dto.Email, string.Join(", ", errors));
+                _logger.LogWarning("Password reset failed for user {UserId}: {Errors}", user.Id, string.Join(", ", errors));
                 return ApiResponse<object>.FailResponse("فشل تغيير كلمة المرور", errors);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "حدث خطأ أثناء إعادة تعيين كلمة المرور: {Email}", dto.Email);
+                _logger.LogError(ex, "حدث خطأ أثناء إعادة تعيين كلمة المرور");
                 return ApiResponse<object>.FailResponse(
                     "حدث خطأ أثناء إعادة تعيين كلمة المرور",
-                    new List<string> { ex.Message }
+                    new List<string> { "An error occurred while resetting the password." }
                 );
             }
         }
@@ -219,7 +236,9 @@ namespace EduLab_Application.Services
         {
             try
             {
-                if (!_cache.TryGetValue($"emailConfirmed:{request.Email}", out _))
+                var normalizedEmail = NormalizeEmail(request.Email);
+                var confirmedKey = $"emailConfirmed:{normalizedEmail}";
+                if (!_otpSecurityStore.HasVerificationFlag(confirmedKey))
                 {
                     return ApiResponse<object>.FailResponse(
                         "يجب تأكيد البريد الإلكتروني أولاً قبل التسجيل.",
@@ -227,7 +246,7 @@ namespace EduLab_Application.Services
                     );
                 }
 
-                if (await IsEmailExistsAsync(request.Email))
+                if (await IsEmailExistsAsync(normalizedEmail))
                 {
                     return ApiResponse<object>.FailResponse(
                         "هذا البريد الإلكتروني مستخدم مسبقاً",
@@ -245,8 +264,8 @@ namespace EduLab_Application.Services
 
                 var user = new ApplicationUser
                 {
-                    UserName = request.Email,
-                    Email = request.Email,
+                    UserName = normalizedEmail,
+                    Email = normalizedEmail,
                     FullName = request.FullName,
                     EmailConfirmed = true,
                     PreferredLanguage = preferredLanguage
@@ -261,17 +280,17 @@ namespace EduLab_Application.Services
                     );
                 }
 
-                _cache.Remove($"emailConfirmed:{request.Email}");
+                _otpSecurityStore.RemoveVerificationFlag(confirmedKey);
 
                 var userDto = _mapper.Map<UserDTO>(user);
                 return ApiResponse<object>.SuccessResponse(userDto, "Registration successful");
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "حدث خطأ أثناء تسجيل المستخدم: {Email}", request.Email);
+                _logger.LogError(ex, "حدث خطأ أثناء تسجيل المستخدم");
                 return ApiResponse<object>.FailResponse(
                     "حدث خطأ غير متوقع أثناء التسجيل",
-                    new List<string> { ex.Message }
+                    new List<string> { "An unexpected error occurred during registration." }
                 );
             }
         }
@@ -283,33 +302,27 @@ namespace EduLab_Application.Services
         {
             try
             {
-                if (!_cache.TryGetValue($"verify:{email}", out string cachedCode))
+                var normalizedEmail = NormalizeEmail(email);
+                if (string.IsNullOrEmpty(normalizedEmail) || string.IsNullOrWhiteSpace(code))
                 {
-                    return ApiResponse<object>.FailResponse(
-                        "انتهت صلاحية الكود أو غير موجود",
-                        new List<string> { "Code expired" }
-                    );
+                    return ApiResponse<object>.FailResponse("بيانات التحقق غير صالحة", new List<string> { "Invalid verification payload" });
                 }
 
-                if (cachedCode != code)
+                var result = await VerifyAndConsumeOtpAsync("EmailVerification", normalizedEmail, code, null);
+                if (!result.Success)
                 {
-                    return ApiResponse<object>.FailResponse(
-                        "الكود غير صحيح",
-                        new List<string> { "Invalid code" }
-                    );
+                    return ApiResponse<object>.FailResponse(result.ArabicMessage!, new List<string> { result.EnglishMessage! });
                 }
 
-                _cache.Set($"emailConfirmed:{email}", true, TimeSpan.FromMinutes(30));
-                _cache.Remove($"verify:{email}");
-
+                _otpSecurityStore.SetVerificationFlag($"emailConfirmed:{normalizedEmail}", "1", TimeSpan.FromMinutes(30));
                 return ApiResponse<object>.SuccessResponse("تم تأكيد البريد الإلكتروني بنجاح", "Email confirmed");
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "حدث خطأ أثناء التحقق من كود البريد الإلكتروني: {Email}", email);
+                _logger.LogError(ex, "حدث خطأ أثناء التحقق من كود البريد الإلكتروني");
                 return ApiResponse<object>.FailResponse(
                     "حدث خطأ غير متوقع أثناء التحقق من الكود",
-                    new List<string> { ex.Message }
+                    new List<string> { "An unexpected error occurred while verifying the code." }
                 );
             }
         }
@@ -321,7 +334,13 @@ namespace EduLab_Application.Services
         {
             try
             {
-                if (await IsEmailExistsAsync(email))
+                var normalizedEmail = NormalizeEmail(email);
+                if (string.IsNullOrEmpty(normalizedEmail))
+                {
+                    return ApiResponse<object>.FailResponse("البريد الإلكتروني مطلوب", new List<string> { "Email is required" });
+                }
+
+                if (await IsEmailExistsAsync(normalizedEmail))
                 {
                     return ApiResponse<object>.FailResponse(
                         "هذا البريد الإلكتروني مستخدم مسبقاً",
@@ -329,20 +348,26 @@ namespace EduLab_Application.Services
                     );
                 }
 
+                var rateCheck = TryReserveOtpSend("EmailVerification", normalizedEmail);
+                if (!rateCheck.Allowed)
+                {
+                    return ApiResponse<object>.FailResponse(rateCheck.ArabicMessage!, new List<string> { rateCheck.EnglishMessage! });
+                }
+
                 var code = GenerateRandomCode();
-                _cache.Set($"verify:{email}", code, TimeSpan.FromMinutes(10));
+                StoreOtpEntry("EmailVerification", normalizedEmail, code, null);
 
                 var emailBody = _emailTemplateService.GenerateVerificationEmail(code, CultureInfo.CurrentUICulture.Name);
-                await _emailSender.SendEmailAsync(email, _emailTemplateService.GetLocalizedText("EmailSubjectVerificationCode", CultureInfo.CurrentUICulture.Name ?? "en"), emailBody);
+                await _emailSender.SendEmailAsync(normalizedEmail, _emailTemplateService.GetLocalizedText("EmailSubjectVerificationCode", CultureInfo.CurrentUICulture.Name ?? "en"), emailBody);
 
                 return ApiResponse<object>.SuccessResponse("تم إرسال كود التفعيل إلى بريدك الإلكتروني", "Code sent");
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "حدث خطأ أثناء إرسال كود التحقق: {Email}", email);
+                _logger.LogError(ex, "حدث خطأ أثناء إرسال كود التحقق");
                 return ApiResponse<object>.FailResponse(
                     "حدث خطأ غير متوقع أثناء إرسال كود التحقق",
-                    new List<string> { ex.Message }
+                    new List<string> { "An unexpected error occurred while sending the verification code." }
                 );
             }
         }
@@ -407,7 +432,7 @@ namespace EduLab_Application.Services
                     });
                 }
 
-                _cache.Set(cacheKey, userDtos, TimeSpan.FromMinutes(5));
+                _cache.Set(cacheKey, userDtos, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5), Size = 1 });
                 return userDtos;
             }
             catch (Exception ex)
@@ -415,6 +440,67 @@ namespace EduLab_Application.Services
                 _logger.LogError(ex, "حدث خطأ أثناء جلب جميع المستخدمين مع أدوارهم");
                 return new List<UserDTO>();
             }
+        }
+
+        /// <summary>
+        /// Retrieves a deterministic SQL-paginated page of users with their roles
+        /// </summary>
+        public async Task<List<UserDTO>> GetUsersPageWithRolesAsync(
+            int page,
+            int pageSize,
+            CancellationToken cancellationToken = default)
+        {
+            if (page < 1)
+                throw new ArgumentOutOfRangeException(nameof(page), "Page must be >= 1.");
+
+            var clampedPageSize = Math.Clamp(pageSize, 1, 100);
+            var offsetLong = (long)(page - 1) * clampedPageSize;
+            if (offsetLong > int.MaxValue)
+                throw new ArgumentOutOfRangeException(nameof(page), "Page offset overflow.");
+
+            var skip = (int)offsetLong;
+            var pageRows = await _userManager.Users
+                .AsNoTracking()
+                .OrderBy(u => u.Email ?? u.Id)
+                .ThenBy(u => u.Id)
+                .Skip(skip)
+                .Take(clampedPageSize)
+                .Select(u => new
+                {
+                    User = u,
+                    HasEnrollments = u.Enrollments.Any(),
+                    HasCourses = u.CoursesCreated.Any()
+                })
+                .ToListAsync(cancellationToken);
+
+            Dictionary<string, List<string>>? batchedRoles = null;
+            if (_userRoleQuery != null && pageRows.Count > 0)
+            {
+                var pageIds = pageRows.Select(r => r.User.Id).ToList();
+                batchedRoles = await _userRoleQuery.GetRolesForUsersAsync(pageIds, cancellationToken);
+            }
+
+            var result = new List<UserDTO>(pageRows.Count);
+            foreach (var row in pageRows)
+            {
+                var roles = batchedRoles != null
+                    ? (batchedRoles.TryGetValue(row.User.Id, out var r) ? (IList<string>)r : Array.Empty<string>())
+                    : await _userManager.GetRolesAsync(row.User);
+                result.Add(new UserDTO
+                {
+                    Id = row.User.Id,
+                    ProfileImageUrl = row.User.ProfileImageUrl,
+                    FullName = row.User.FullName,
+                    Email = row.User.Email,
+                    Role = roles.Count > 0 ? string.Join(", ", roles) : "None",
+                    IsLocked = row.User.IsLocked,
+                    HasEnrollments = row.HasEnrollments,
+                    HasCourses = row.HasCourses,
+                    CreatedAt = row.User.CreatedAt
+                });
+            }
+
+            return result;
         }
 
         /// <summary>
@@ -659,7 +745,7 @@ namespace EduLab_Application.Services
                     PreferredLanguage = user.PreferredLanguage
                 };
 
-                _cache.Set(cacheKey, userInfo, TimeSpan.FromMinutes(5));
+                _cache.Set(cacheKey, userInfo, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5), Size = 1 });
                 return userInfo;
             }
             catch (Exception ex)
@@ -700,7 +786,7 @@ namespace EduLab_Application.Services
                     CreatedAt = user.CreatedAt
                 }).ToList();
 
-                _cache.Set(cacheKey, instructorList, TimeSpan.FromMinutes(5));
+                _cache.Set(cacheKey, instructorList, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5), Size = 1 });
                 return instructorList;
             }
             catch (Exception ex)
@@ -737,7 +823,7 @@ namespace EduLab_Application.Services
                     CreatedAt = user.CreatedAt
                 }).ToList();
 
-                _cache.Set(cacheKey, adminList, TimeSpan.FromMinutes(5));
+                _cache.Set(cacheKey, adminList, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5), Size = 1 });
                 return adminList;
             }
             catch (Exception ex)
@@ -770,7 +856,7 @@ namespace EduLab_Application.Services
                 var roles = await _userManager.GetRolesAsync(instructor);
                 if (!roles.Contains(SD.Instructor)) return null;
 
-                _cache.Set(cacheKey, instructor, TimeSpan.FromMinutes(5));
+                _cache.Set(cacheKey, instructor, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5), Size = 1 });
                 return instructor;
             }
             catch (Exception ex)
@@ -802,7 +888,7 @@ namespace EduLab_Application.Services
                     .AsNoTracking()
                     .ToListAsync();
 
-                _cache.Set(cacheKey, instructorsWithCourses, TimeSpan.FromMinutes(5));
+                _cache.Set(cacheKey, instructorsWithCourses, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5), Size = 1 });
                 return instructorsWithCourses;
             }
             catch (Exception ex)
@@ -997,9 +1083,26 @@ namespace EduLab_Application.Services
         }
 
         /// <summary>
-        /// Generates a random verification code
+        /// Generates a cryptographically secure 6-digit verification code.
         /// </summary>
-        private string GenerateRandomCode() => new Random().Next(100000, 999999).ToString();
+        private static string GenerateRandomCode() =>
+            RandomNumberGenerator.GetInt32(100000, 1000000).ToString(CultureInfo.InvariantCulture);
+
+        private static string NormalizeEmail(string? email) =>
+            string.IsNullOrWhiteSpace(email) ? string.Empty : email.Trim().ToLowerInvariant();
+
+        private (bool Allowed, string? ArabicMessage, string? EnglishMessage) TryReserveOtpSend(string purpose, string normalizedEmail) =>
+            _otpSecurityStore.TryReserveOtpSend(purpose, normalizedEmail);
+
+        private void StoreOtpEntry(string purpose, string normalizedEmail, string code, string? userId) =>
+            _otpSecurityStore.StoreOtp(purpose, normalizedEmail, code, userId);
+
+        private Task<(bool Success, string? ArabicMessage, string? EnglishMessage)> VerifyAndConsumeOtpAsync(
+            string purpose,
+            string normalizedEmail,
+            string code,
+            string? expectedUserId) =>
+            _otpSecurityStore.VerifyAndConsumeOtpAsync(purpose, normalizedEmail, code, expectedUserId);
 
         /// <summary>
         /// Updates the preferred language for a user

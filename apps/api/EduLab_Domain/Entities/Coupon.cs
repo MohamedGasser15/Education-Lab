@@ -74,14 +74,15 @@ namespace EduLab_Domain.Entities
         /// </summary>
         public decimal CalculateDiscount(decimal subtotal)
         {
-            if (subtotal <= 0) return 0;
+            if (subtotal <= 0 || DiscountValue < 0) return 0;
             if (MinimumSpend.HasValue && subtotal < MinimumSpend.Value) return 0;
 
             decimal discount = 0;
             if (DiscountType == DiscountType.Percentage)
             {
-                discount = subtotal * (DiscountValue / 100m);
-                if (MaxDiscountAmount.HasValue && discount > MaxDiscountAmount.Value)
+                var clampedPct = Math.Min(100m, Math.Max(0m, DiscountValue));
+                discount = subtotal * (clampedPct / 100m);
+                if (MaxDiscountAmount.HasValue && MaxDiscountAmount.Value >= 0 && discount > MaxDiscountAmount.Value)
                 {
                     discount = MaxDiscountAmount.Value;
                 }
@@ -91,8 +92,8 @@ namespace EduLab_Domain.Entities
                 discount = DiscountValue;
             }
 
-            // Discount cannot exceed subtotal
-            return Math.Min(subtotal, Math.Max(0, discount));
+            // Discount cannot exceed subtotal and is rounded consistently to 2 decimals
+            return Math.Round(Math.Min(subtotal, Math.Max(0m, discount)), 2, MidpointRounding.AwayFromZero);
         }
     }
 }

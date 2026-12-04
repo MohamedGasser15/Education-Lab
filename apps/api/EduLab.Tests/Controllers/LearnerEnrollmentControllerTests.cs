@@ -1,5 +1,5 @@
 using EduLab_API.Controllers.Learner;
-using EduLab_Application.DTOs.Enrollment;
+using EduLab_Contracts.DTOs.Enrollment;
 using EduLab_Application.ServiceInterfaces;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -119,6 +119,8 @@ public class LearnerEnrollmentControllerTests
     public async Task Unenroll_Success_ReturnsNoContent()
     {
         SetUser("user-1");
+        _service.Setup(x => x.GetEnrollmentByIdAsync(10, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new EnrollmentDto { Id = 10, CourseId = 5 });
         _service.Setup(x => x.DeleteEnrollmentAsync(10, It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
         var result = await _controller.Unenroll(10);

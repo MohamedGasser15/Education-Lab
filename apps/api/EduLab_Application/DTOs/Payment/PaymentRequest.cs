@@ -16,5 +16,7 @@ namespace EduLab_Application.DTOs.Payment
         public string? PostalCode { get; set; }
         public string? FullName { get; set; }
         public string? PhoneNumber { get; set; }
+        public string? CouponCode { get; set; }
+        public string? IdempotencyKey { get; set; }
     }
 }

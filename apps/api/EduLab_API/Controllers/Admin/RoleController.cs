@@ -21,7 +21,7 @@ namespace EduLab_API.Controllers.Admin
     /// </summary>
     [Route("api/[controller]")]
     [ApiController]
-    [Authorize(Policy = "AdminArea")]
+    [Authorize(Policy = "ViewRoles")]
     public class RoleController : ControllerBase
     {
         private readonly IRoleService _roleService;
@@ -138,7 +138,7 @@ namespace EduLab_API.Controllers.Admin
         /// <param name="cancellationToken">Cancellation token for async operation</param>
         /// <returns>ActionResult with operation result</returns>
         [HttpPost]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "CreateRole")]
         [ProducesResponseType(200)] // Success
         [ProducesResponseType(400)] // Bad Request
         [ProducesResponseType(401)] // Unauthorized
@@ -194,7 +194,7 @@ namespace EduLab_API.Controllers.Admin
         /// <param name="cancellationToken">Cancellation token for async operation</param>
         /// <returns>ActionResult with operation result</returns>
         [HttpPut("{id}")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "EditRole")]
         [ProducesResponseType(200)]
         [ProducesResponseType(400)]
         [ProducesResponseType(401)]
@@ -247,7 +247,7 @@ namespace EduLab_API.Controllers.Admin
         /// <param name="cancellationToken">Cancellation token for async operation</param>
         /// <returns>ActionResult with operation result</returns>
         [HttpDelete("{id}")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "DeleteRole")]
         [ProducesResponseType(200)]
         [ProducesResponseType(400)]
         [ProducesResponseType(401)]
@@ -309,7 +309,7 @@ namespace EduLab_API.Controllers.Admin
         /// <param name="cancellationToken">Cancellation token for async operation</param>
         /// <returns>ActionResult with operation result</returns>
         [HttpPost("bulk-delete")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "DeleteRole")]
         [ProducesResponseType(200)]
         [ProducesResponseType(400)]
         [ProducesResponseType(401)]
@@ -458,7 +458,7 @@ namespace EduLab_API.Controllers.Admin
         /// <param name="cancellationToken">Cancellation token for async operation</param>
         /// <returns>ActionResult with operation result</returns>
         [HttpPut("updateRoleClaims/{roleId}")]
-        [Authorize(Policy = "AdminArea")]
+        [Authorize(Policy = "ManageRoleClaims")]
         [ProducesResponseType(200)]
         [ProducesResponseType(400)]
         [ProducesResponseType(401)]

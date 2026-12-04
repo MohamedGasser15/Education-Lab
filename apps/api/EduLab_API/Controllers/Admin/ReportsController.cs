@@ -13,7 +13,7 @@ namespace EduLab_API.Controllers.Admin
     /// Controller for admin report management (content reports, status updates, and content deletion)
     /// </summary>
     [Route("api/admin/reports")]
-    [Authorize(Policy = "AdminArea")]
+    [Authorize(Policy = "ViewReports")]
     [ApiController]
     public class ReportsController : ControllerBase
     {
@@ -108,6 +108,7 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="404">If the report was not found</response>
         /// <response code="500">If an unexpected error occurred</response>
         [HttpPost("{id}/status")]
+        [Authorize(Policy = "HandleReports")]
         public async Task<IActionResult> UpdateStatus(int id, [FromBody] UpdateReportStatusDto dto, CancellationToken cancellationToken = default)
         {
             if (!User.HasClaim(c => c.Type == "HandleReports"))
@@ -150,6 +151,7 @@ namespace EduLab_API.Controllers.Admin
         /// <response code="404">If the report was not found</response>
         /// <response code="500">If an unexpected error occurred</response>
         [HttpPost("{id}/delete-content")]
+        [Authorize(Policy = "HandleReports")]
         public async Task<ActionResult<AdminReportDto>> DeleteContent(int id, CancellationToken cancellationToken = default)
         {
             if (!User.HasClaim(c => c.Type == "HandleReports"))

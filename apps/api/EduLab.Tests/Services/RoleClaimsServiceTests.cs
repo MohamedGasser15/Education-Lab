@@ -33,12 +33,12 @@ public class RoleClaimsServiceTests
         Assert.NotNull(model);
         Assert.Equal("role-1", model.RoleId);
 
-        var view = Assert.Single(model.CategoryClaimList.Where(c => c.ClaimType == "ViewCategories"));
+        var view = Assert.Single(model.CategoryClaimList, c => c.ClaimType == "ViewCategories");
         Assert.True(view.IsSelected);
-        var edit = Assert.Single(model.CategoryClaimList.Where(c => c.ClaimType == "EditCategory"));
+        var edit = Assert.Single(model.CategoryClaimList, c => c.ClaimType == "EditCategory");
         Assert.True(edit.IsSelected);
 
-        var create = Assert.Single(model.CategoryClaimList.Where(c => c.ClaimType == "CreateCategory"));
+        var create = Assert.Single(model.CategoryClaimList, c => c.ClaimType == "CreateCategory");
         Assert.False(create.IsSelected);
     }
 

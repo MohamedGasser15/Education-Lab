@@ -1009,6 +1009,7 @@ namespace EduLab_Infrastructure.Persistence.Repositories
                 {
                     // Add a new lecture
                     lecture.SectionId = existingSection.Id;
+                    existingSection.Lectures ??= new List<Lecture>();
                     existingSection.Lectures.Add(lecture);
                 }
             }
@@ -1047,6 +1048,7 @@ namespace EduLab_Infrastructure.Persistence.Repositories
                 {
                     // Add new resource
                     resource.LectureId = existingLecture.Id;
+                    existingLecture.Resources ??= new List<LectureResource>();
                     existingLecture.Resources.Add(resource);
                 }
             }

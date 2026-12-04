@@ -80,4 +80,57 @@ public class ExternalLoginServiceTests
         await Assert.ThrowsAsync<ArgumentNullException>(
             () => _service.AddExternalLoginAsync(null, null));
     }
+
+    [Fact]
+    public async Task HandleExternalLoginCallbackAsync_EmptyRemoteError_ProceedsToExternalLoginInfo()
+    {
+        var userManager = TestData.MockUserManager();
+        var user = TestData.User("ext-1", "External User");
+        user.Email = "ext@example.com";
+        userManager.Setup(x => x.FindByLoginAsync("Google", "google-key-1")).ReturnsAsync(user);
+        userManager.Setup(x => x.IsLockedOutAsync(user)).ReturnsAsync(false);
+        userManager.Setup(x => x.GetRolesAsync(user)).ReturnsAsync(new List<string> { "Student" });
+        userManager.Setup(x => x.HasPasswordAsync(user)).ReturnsAsync(false);
+
+        var signInManager = new Mock<SignInManager<ApplicationUser>>(
+            userManager.Object,
+            new Mock<IHttpContextAccessor>().Object,
+            new Mock<IUserClaimsPrincipalFactory<ApplicationUser>>().Object,
+            new Mock<IOptions<IdentityOptions>>().Object,
+            Mock.Of<ILogger<SignInManager<ApplicationUser>>>(),
+            new Mock<IAuthenticationSchemeProvider>().Object,
+            new Mock<IUserConfirmation<ApplicationUser>>().Object);
+
+        var principal = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(new[]
+        {
+            new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Email, "ext@example.com")
+        }, "Google"));
+        var info = new ExternalLoginInfo(principal, "Google", "google-key-1", "Google");
+
+        signInManager.Setup(x => x.GetExternalLoginInfoAsync(null)).ReturnsAsync(info);
+        signInManager.Setup(x => x.ExternalLoginSignInAsync("Google", "google-key-1", false))
+            .ReturnsAsync(Microsoft.AspNetCore.Identity.SignInResult.Success);
+        signInManager.Setup(x => x.UpdateExternalAuthenticationTokensAsync(info))
+            .ReturnsAsync(IdentityResult.Success);
+
+        var tokenService = new Mock<ITokenService>();
+        tokenService.Setup(x => x.GenerateAccessToken(user)).ReturnsAsync("jwt-ext-token");
+        tokenService.Setup(x => x.GenerateRefreshToken()).Returns("refresh-ext-token");
+
+        var svc = new ExternalLoginService(
+            userManager.Object,
+            signInManager.Object,
+            TestData.NullLogger<ExternalLoginService>(),
+            tokenService.Object,
+            Mock.Of<IEmailSender>(),
+            Mock.Of<IEmailTemplateService>(),
+            Mock.Of<IIpService>(),
+            Mock.Of<ILinkBuilderService>());
+
+        var result = await svc.HandleExternalLoginCallbackAsync(string.Empty, "/Learner/Auth/ExternalLoginCallbackFromApi");
+
+        Assert.Equal("ext@example.com", result.Email);
+        Assert.Equal("jwt-ext-token", result.Token);
+        Assert.Equal("refresh-ext-token", result.RefreshToken);
+    }
 }

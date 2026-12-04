@@ -2,7 +2,7 @@ using AutoMapper;
 using EduLab_Application.ServiceInterfaces;
 using EduLab_Domain.Entities;
 using EduLab_Domain.IRepository;
-using EduLab_Application.DTOs.Category;
+using EduLab_Contracts.DTOs.Category;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using System;
@@ -76,28 +76,50 @@ namespace EduLab_Application.Services
             {
                 _logger.LogDebug("Getting all categories");
 
-                var categories = await _categoryRepository.GetAllAsync(
-                    includeProperties: "Courses",
+                var projected = await _categoryRepository.QueryAsync(
+                    q => q.Select(c => new CategoryDTO
+                    {
+                        Category_Id = c.Category_Id,
+                        Category_Name = c.Category_Name,
+                        Category_EnglishName = c.Category_EnglishName,
+                        CreatedAt = c.CreatedAt,
+                        CoursesCount = c.Courses.Count
+                    }),
                     cancellationToken: cancellationToken);
 
-                if (categories == null || !categories.Any())
+                List<CategoryDTO> result;
+                if (projected != null && projected.Count > 0)
                 {
-                    _logger.LogWarning("No categories found");
-                    throw new KeyNotFoundException("No categories found");
+                    result = projected;
+                }
+                else
+                {
+                    var categories = await _categoryRepository.GetAllAsync(
+                        includeProperties: "Courses",
+                        cancellationToken: cancellationToken);
+
+                    if (categories == null || !categories.Any())
+                    {
+                        _logger.LogWarning("No categories found");
+                        throw new KeyNotFoundException("No categories found");
+                    }
+
+                    result = categories.Select(c => new CategoryDTO
+                    {
+                        Category_Id = c.Category_Id,
+                        Category_Name = c.Category_Name,
+                        Category_EnglishName = c.Category_EnglishName,
+                        CreatedAt = c.CreatedAt,
+                        CoursesCount = c.Courses?.Count ?? 0
+                    }).ToList();
                 }
 
-                _logger.LogInformation("Retrieved {Count} categories successfully", categories.Count());
-
-                var result = categories.Select(c => new CategoryDTO
+                _logger.LogInformation("Retrieved {Count} categories successfully", result.Count);
+                _cache?.Set(AllCategoriesCacheKey, result, new MemoryCacheEntryOptions
                 {
-                    Category_Id = c.Category_Id,
-                    Category_Name = c.Category_Name,
-                    Category_EnglishName = c.Category_EnglishName,
-                    CreatedAt = c.CreatedAt,
-                    CoursesCount = c.Courses?.Count ?? 0
-                }).ToList();
-
-                _cache?.Set(AllCategoriesCacheKey, result, CacheDuration);
+                    Size = 1,
+                    AbsoluteExpirationRelativeToNow = CacheDuration
+                });
                 return result;
             }
             catch (Exception ex)
@@ -198,7 +220,11 @@ namespace EduLab_Application.Services
 
                 _logger.LogInformation("Top {Count} categories retrieved successfully", count);
 
-                _cache?.Set(cacheKey, topCategories, CacheDuration);
+                _cache?.Set(cacheKey, topCategories, new MemoryCacheEntryOptions
+                {
+                    AbsoluteExpirationRelativeToNow = CacheDuration,
+                    Size = 1
+                });
                 return topCategories;
             }
             catch (Exception ex)
