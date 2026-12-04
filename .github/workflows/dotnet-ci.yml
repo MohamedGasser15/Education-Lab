@@ -3,22 +3,8 @@ name: .NET CI
 on:
   push:
     branches: [development, main]
-    paths:
-      - 'apps/api/**'
-      - 'apps/web/**'
-      - 'apps/shared/**'
-      - 'global.json'
-      - 'EduLab Project.sln'
-      - '.github/workflows/dotnet-ci.yml'
   pull_request:
     branches: [development, main]
-    paths:
-      - 'apps/api/**'
-      - 'apps/web/**'
-      - 'apps/shared/**'
-      - 'global.json'
-      - 'EduLab Project.sln'
-      - '.github/workflows/dotnet-ci.yml'
 
 permissions:
   contents: read

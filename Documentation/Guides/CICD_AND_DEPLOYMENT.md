@@ -1,40 +1,86 @@
 # CI/CD and MonsterASP Deployment Guide
 
-## 1. GitHub Actions Workflows
+## 1. Development-to-Production Workflow
 
-| Workflow File | Name | Triggers | Jobs |
+1. All feature and fix work is integrated into `development`.
+2. Merging `development` -> `main` happens via Pull Request with required CI checks (`Build, Test & Package (.NET 10)` and `Analyze, Test & Build APK (Flutter)`).
+3. Direct pushes to `main`, force pushes, and branch deletion are blocked by branch protection.
+4. Once both `.NET CI` and `Flutter CI` pass on the exact `main` HEAD commit, `Deploy to MonsterASP` (`.github/workflows/deploy-monsterasp.yml`) evaluates the dual-CI gate, packages sanitized Release artifacts, and waits at the single `production` environment approval gate (when configured/supported).
+
+---
+
+## 2. GitHub Actions Workflows
+
+| Workflow File | Name | Triggers | Required Check Name(s) |
 |---|---|---|---|
-| `.github/workflows/dotnet-ci.yml` | `.NET CI` | `push` / `pull_request` on `development`, `main` (paths: `apps/api/**`, `apps/web/**`, `apps/shared/**`, `global.json`, `EduLab Project.sln`) | `build-and-test` (Windows runner with LocalDB: restore, Release build, NuGet vulnerability audit, full `.NET` tests + test results artifact, EF pending model check, sanitized API & MVC Release publish + secret scan) |
-| `.github/workflows/flutter-ci.yml` | `Flutter CI` | `push` / `pull_request` on `development`, `main` (paths: `apps/mobile/**`) | `analyze-test-build` (Ubuntu runner: `flutter pub get`, `flutter analyze --no-pub`, `flutter test --no-pub`, `flutter build apk --debug`, unsigned `flutter build apk --release --no-codesign` verification) |
-| `.github/workflows/deploy-monsterasp.yml` | `Deploy to MonsterASP` | `workflow_dispatch` (manual trigger with explicit target & migration confirmation input) | `package-release`, `verify-migrations` (explicit gate), `deploy-api`, `deploy-mvc` |
+| `.github/workflows/dotnet-ci.yml` | `.NET CI` | `push` / `pull_request` on `development`, `main` | `Build, Test & Package (.NET 10)` |
+| `.github/workflows/flutter-ci.yml` | `Flutter CI` | `push` / `pull_request` on `development`, `main` | `Analyze, Test & Build APK (Flutter)` |
+| `.github/workflows/deploy-monsterasp.yml` | `Deploy to MonsterASP` | `workflow_run` (`.NET CI` & `Flutter CI` on `main`), guarded `workflow_dispatch` (`main` only) | — |
 
-> **Local vs Remote Status:** Workflow YAML syntax and underlying build/test/publish/secret-scan commands have been validated locally; workflows have not yet executed on GitHub-hosted runners.
+> **Path Filters:** Workflow-level `paths:` filters are intentionally omitted so both required checks always report on `main` pull requests and never hang in `Pending` state.
 
-## 2. Required GitHub Secrets & Environments
+---
 
-Configure a GitHub **`production`** environment with **Required Reviewers** enabled for manual deployment approval.
+## 3. GitHub `production` Environment Secrets & Variables
 
-| Secret Name | Scope | Purpose | Expected Format / Source |
-|---|---|---|---|
-| `MONSTERASP_API_PUBLISH_URL` | `production` env | MonsterASP Web Deploy endpoint for API (`site84118`) | `https://site84118.siteasp.net:8172/msdeploy.axd?site=site84118` (MonsterASP panel) |
-| `MONSTERASP_API_USERNAME` | `production` env | Web Deploy username for API site | MonsterASP hosting panel |
-| `MONSTERASP_API_PASSWORD` | `production` env | Web Deploy password for API site | MonsterASP hosting panel |
-| `MONSTERASP_MVC_PUBLISH_URL` | `production` env | MonsterASP Web Deploy endpoint for MVC (`site81019`) | `https://site81019.siteasp.net:8172/msdeploy.axd?site=site81019` (MonsterASP panel) |
-| `MONSTERASP_MVC_USERNAME` | `production` env | Web Deploy username for MVC site | MonsterASP hosting panel |
-| `MONSTERASP_MVC_PASSWORD` | `production` env | Web Deploy password for MVC site | MonsterASP hosting panel |
-| `PRODUCTION_SQL_CONNECTION_STRING` | `production` env | Optional, only needed if running an explicit migration step | `Server=...;Database=...;User Id=...;Password=...;` |
+Configure a GitHub **`production`** environment restricted to the `main` branch (`deployment_branch_policy`) with **Required Reviewers** enabled where supported by the repository plan.
 
-## 3. Recommended Branch Protection / Ruleset Configuration
+### Secrets (`production` environment — names only)
+- `MONSTERASP_API_PUBLISH_URL` — `https://site84118.siteasp.net:8172/msdeploy.axd?site=site84118`
+- `MONSTERASP_API_USERNAME` — `site84118`
+- `MONSTERASP_API_PASSWORD` — MonsterASP Web Deploy password for `site84118`
+- `MONSTERASP_MVC_PUBLISH_URL` — `https://site81019.siteasp.net:8172/msdeploy.axd?site=site81019`
+- `MONSTERASP_MVC_USERNAME` — `site81019`
+- `MONSTERASP_MVC_PASSWORD` — MonsterASP Web Deploy password for `site81019`
 
-On branches `development` and `main`:
-- Require pull requests before merging.
-- Require status checks to pass before merging:
-  - `build-and-test` (from `.NET CI`)
-  - `analyze-test-build` (from `Flutter CI`)
-- Restrict who can push directly and block force-pushes.
+### Variables (`production` environment)
+- `PRODUCTION_APPLIED_MIGRATION` — Exact EF Core migration ID (`20261202222720_Phase5_PerformanceIndexes`, configured based on operator confirmation of manual `Update-Database`; `__EFMigrationsHistory` was not independently re-queried from local/CI).
 
-## 4. MonsterASP Deployment Safety & Rollback
+---
 
-- **Preserved Server Content:** Web Deploy uses `-skip:objectName=dirPath,absolutePath=".*\\\\wwwroot\\\\(Images|Videos|Resources).*|.*\\\\App_Data.*"` (or `SkipExtraFilesOnServer=true`) so uploaded media, Data Protection keys, and server-side `appsettings.Production.json` are preserved.
-- **Migration Gate:** `deploy-monsterasp.yml` requires `confirm_migrations: "APPLY_MIGRATIONS"` (or generates a SQL script artifact for manual DBA review by default) and never silently runs unreviewed migrations.
-- **Rollback Procedure:** Re-run `Deploy to MonsterASP` from the previous known-good Git tag/commit, or restore the MonsterASP backup snapshot and run the down-migration script if schema changes were applied.
+## 4. Manual Database Migration Gate
+
+- `deploy-monsterasp.yml` **never** runs `dotnet ef database update` automatically against production.
+- `verify-and-package` generates an idempotent SQL script (`artifacts/edulab-migrations.sql`) and determines the latest local migration ID.
+- `deploy-production` compares `vars.PRODUCTION_APPLIED_MIGRATION` against the expected latest migration ID and **blocks deployment** on mismatch.
+- **Operator procedure when new migrations exist:**
+  1. Take a full MonsterASP SQL Server backup.
+  2. Query `SELECT MigrationId FROM __EFMigrationsHistory ORDER BY MigrationId` (read-only) to verify current state.
+  3. Download and review `edulab-migrations.sql` from the `edulab-release-bundle` artifact.
+  4. Apply the SQL script manually to production and verify `SELECT COUNT(*) FROM __EFMigrationsHistory`.
+  5. Update `PRODUCTION_APPLIED_MIGRATION` in the GitHub `production` environment variables, then re-run deployment.
+
+---
+
+## 5. Sequential API -> MVC Deployment & Server File Preservation
+
+1. **API deploys first** to `site84118` (`https://edulabapi.runasp.net`) with `-enableRule:AppOffline`.
+2. **API Health & Compatibility Check** verifies `GET https://edulabapi.runasp.net/health` (`200 OK`, `"status":"Healthy"`) and `GET https://edulabapi.runasp.net/api/Category` (`200 OK`) with bounded retries (6 attempts, 10s interval, 15s timeout).
+   - If API health fails, **MVC deployment is blocked**.
+3. **MVC deploys second** to `site81019` (`https://edulab.runasp.net/`) with `-enableRule:AppOffline`.
+4. **MVC Smoke Check** verifies `GET https://edulab.runasp.net/` (`200 OK`).
+
+### Preserved Server Files (MSDeploy `-skip` Rules)
+- **API (`site84118`):** `.*\\wwwroot\\(Images|Videos|Resources|cvs|uploads).*`, `.*\\App_Data.*`, `.*\\appsettings.*\.json$`, `.*\\firebase.*\.json$`
+- **MVC (`site81019`):** `.*\\App_Data.*` (including `DataProtectionKeys`), `.*\\wwwroot\\uploads.*`, `.*\\appsettings.*\.json$`
+
+---
+
+## 6. Backup, Rollback & Troubleshooting
+
+### Pre-Deployment Backup & MSDeploy Dry-Run (`-whatif`)
+- Create a MonsterASP site + SQL Server backup in the MonsterASP control panel for both `site84118` (API) and `site81019` (MVC) before deploying breaking or schema-changing releases.
+- Retain the previous verified `edulab-release-bundle` artifact from GitHub Actions.
+- Run a read-only MSDeploy dry-run (`-whatif`) before the first live deployment to verify `-skip` rules preserve server files without unintended deletions:
+  - API (`site84118`): `msdeploy.exe -verb:sync -source:dirPath="publish/api" -dest:dirPath="site84118",ComputerName="<MONSTERASP_API_PUBLISH_URL>",UserName="<MONSTERASP_API_USERNAME>",Password="<MONSTERASP_API_PASSWORD>",AuthType="Basic" -whatif -skip:objectName=dirPath,absolutePath=".*\\wwwroot\\(Images|Videos|Resources|cvs|uploads).*" -skip:objectName=dirPath,absolutePath=".*\\App_Data.*" -skip:objectName=filePath,absolutePath=".*\\appsettings.*\.json$" -skip:objectName=filePath,absolutePath=".*\\firebase.*\.json$"`
+  - MVC (`site81019`): `msdeploy.exe -verb:sync -source:dirPath="publish/mvc" -dest:dirPath="site81019",ComputerName="<MONSTERASP_MVC_PUBLISH_URL>",UserName="<MONSTERASP_MVC_USERNAME>",Password="<MONSTERASP_MVC_PASSWORD>",AuthType="Basic" -whatif -skip:objectName=dirPath,absolutePath=".*\\App_Data.*" -skip:objectName=dirPath,absolutePath=".*\\wwwroot\\uploads.*" -skip:objectName=filePath,absolutePath=".*\\appsettings.*\.json$"`
+
+### Rollback & Partial Failure Recovery
+- **API fails:** MVC deployment is skipped automatically; restore `site84118` from MonsterASP backup or re-deploy the previous `edulab-release-bundle` API output.
+- **API succeeds, MVC fails (partial deployment):** Re-deploy the previous verified MVC artifact to `site81019`, or roll back `site81019` and `site84118` together if API introduced a breaking contract change.
+- **Database rollback:** Restore the pre-deployment MonsterASP SQL Server backup or execute a manually reviewed down-migration script.
+
+### Common Troubleshooting
+- **Pending required check on `main`:** Confirm neither `.NET CI` nor `Flutter CI` has `paths:` filters blocking execution.
+- **Migration gate blocked:** Verify `__EFMigrationsHistory` in production and update `PRODUCTION_APPLIED_MIGRATION` only after confirming all migrations are applied.
+- **Duplicate `workflow_run` skipped:** Expected behavior when `.NET CI` and `Flutter CI` finish at different times — the first completion waits cleanly, and the second triggers deployment (while any already-deployed SHA is skipped).
